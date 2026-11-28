@@ -36,82 +36,82 @@ const DEFAULT_SYSTEM_CONFIGS: SystemConfigItem[] = [
   },
   {
     key: "SYNC_INTERVAL_MINUTES",
-    value: "10",
+    value: process.env.SYNC_INTERVAL_MINUTES || "10",
     description: "同步任务运行间隔（分钟）"
   },
   {
     key: "SYNC_CONCURRENCY",
-    value: "5",
+    value: process.env.SYNC_CONCURRENCY || "5",
     description: "同步任务并发数"
   },
   {
     key: "SYNC_BATCH_SIZE",
-    value: "500",
+    value: process.env.SYNC_BATCH_SIZE || "500",
     description: "同步批处理大小"
   },
   {
     key: "EMBEDDING_ENABLED",
-    value: "true",
+    value: process.env.EMBEDDING_ENABLED || "true",
     description: "是否启用向量嵌入"
   },
   {
     key: "EMBEDDING_MODEL",
-    value: "text-embedding-3-small",
+    value: process.env.EMBEDDING_MODEL || "text-embedding-3-small",
     description: "向量嵌入模型名称"
   },
   {
     key: "AI_SCORING_ENABLED",
-    value: "true",
+    value: process.env.AI_SCORING_ENABLED || "true",
     description: "是否启用 AI 打分"
   },
   {
     key: "AI_SCORE_MODEL",
-    value: "",
+    value: process.env.AI_SCORE_MODEL || "",
     description: "AI 打分模型名称（留空则使用 OPENAI_MODEL）"
   },
   {
     key: "AI_SCORE_BATCH_SIZE",
-    value: "10",
+    value: process.env.AI_SCORE_BATCH_SIZE || "10",
     description: "AI 打分批处理大小"
   },
   {
     key: "AI_SCORE_CONCURRENCY",
-    value: "2",
+    value: process.env.AI_SCORE_CONCURRENCY || "2",
     description: "AI 打分并发数"
   },
   {
     key: "AI_SCORE_MAX_ITEMS_PER_CYCLE",
-    value: "200",
+    value: process.env.AI_SCORE_MAX_ITEMS_PER_CYCLE || "200",
     description: "每轮 AI 打分的最大条目数"
   },
   {
     key: "SCORING_ENABLED",
-    value: "true",
+    value: process.env.SCORING_ENABLED || "true",
     description: "是否启用推荐打分"
   },
   {
     key: "SCORE_WINDOW_DAYS",
-    value: "30",
+    value: process.env.SCORE_WINDOW_DAYS || "30",
     description: "打分窗口天数"
   },
   {
     key: "RATING_LOOKBACK_DAYS",
-    value: "180",
+    value: process.env.RATING_LOOKBACK_DAYS || "180",
     description: "评分回溯天数"
   },
   {
     key: "RATING_HALF_LIFE_DAYS",
-    value: "90",
+    value: process.env.RATING_HALF_LIFE_DAYS || "90",
     description: "评分半衰期（天）"
   },
   {
     key: "SCORE_MIN_INTERVAL_MINUTES",
-    value: "10",
+    value: process.env.SCORE_MIN_INTERVAL_MINUTES || "10",
     description: "两次打分之间的最小间隔（分钟）"
   },
   {
     key: "RECOMMEND_MIN_SCORE",
-    value: "0.55",
+    value: process.env.RECOMMEND_MIN_SCORE || "0.55",
     description: "推荐最低分数"
   }
 ];

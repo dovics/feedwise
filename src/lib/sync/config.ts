@@ -53,99 +53,160 @@ const CACHE_TTL_MS = 60_000;
 let cachedConfig: SyncConfig | undefined;
 let cacheExpiresAt = 0;
 
-function parseNumber(raw: string | undefined, fallback: number): number {
+function parseOptionalNumber(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") {
-    return fallback;
+    return undefined;
   }
 
   const value = Number(raw);
-  return Number.isFinite(value) ? value : fallback;
+  return Number.isFinite(value) ? value : undefined;
 }
 
-function parseBoolean(raw: string | undefined, fallback: boolean): boolean {
+function parseOptionalBoolean(raw: string | undefined): boolean | undefined {
   if (raw === "true") {
     return true;
   }
   if (raw === "false") {
     return false;
   }
-  return fallback;
-}
-
-function parseString(raw: string | undefined, fallback: string): string {
-  return raw === undefined ? fallback : raw;
+  return undefined;
 }
 
 /**
- * Applies SystemConfig rows over the defaults. Missing or invalid values fall
- * back to `DEFAULT_SYNC_CONFIG`; unknown rows are ignored.
+ * Resolves a numeric setting with DB > environment > default precedence. The
+ * environment is the deployment default; a `SystemConfig` row always wins when
+ * present and valid.
+ */
+function resolveNumber(
+  values: Map<string, string>,
+  envName: string,
+  fallback: number,
+): number {
+  return (
+    parseOptionalNumber(values.get(envName)) ??
+    parseOptionalNumber(process.env[envName]) ??
+    fallback
+  );
+}
+
+function resolveBoolean(
+  values: Map<string, string>,
+  envName: string,
+  fallback: boolean,
+): boolean {
+  return (
+    parseOptionalBoolean(values.get(envName)) ??
+    parseOptionalBoolean(process.env[envName]) ??
+    fallback
+  );
+}
+
+/**
+ * Strings have no invalid representation: an explicit DB row (including an
+ * empty one, which means "fall back to OPENAI_MODEL" for `AI_SCORE_MODEL`) wins.
+ * Otherwise a non-empty environment value is used before the default.
+ */
+function resolveString(
+  values: Map<string, string>,
+  envName: string,
+  fallback: string,
+): string {
+  const fromDb = values.get(envName);
+  if (fromDb !== undefined) {
+    return fromDb;
+  }
+
+  const fromEnv = process.env[envName];
+  return fromEnv !== undefined && fromEnv !== "" ? fromEnv : fallback;
+}
+
+/**
+ * Applies SystemConfig rows over the defaults. Precedence is: valid DB row,
+ * then the matching environment variable, then `DEFAULT_SYNC_CONFIG`. Unknown
+ * rows are ignored.
  */
 export function mergeSyncConfig(rows: SyncConfigRow[]): SyncConfig {
   const values = new Map(rows.map((row) => [row.key, row.value]));
 
   return {
-    intervalMinutes: parseNumber(
-      values.get("SYNC_INTERVAL_MINUTES"),
+    intervalMinutes: resolveNumber(
+      values,
+      "SYNC_INTERVAL_MINUTES",
       DEFAULT_SYNC_CONFIG.intervalMinutes,
     ),
-    concurrency: parseNumber(
-      values.get("SYNC_CONCURRENCY"),
+    concurrency: resolveNumber(
+      values,
+      "SYNC_CONCURRENCY",
       DEFAULT_SYNC_CONFIG.concurrency,
     ),
-    batchSize: parseNumber(
-      values.get("SYNC_BATCH_SIZE"),
+    batchSize: resolveNumber(
+      values,
+      "SYNC_BATCH_SIZE",
       DEFAULT_SYNC_CONFIG.batchSize,
     ),
-    embeddingEnabled: parseBoolean(
-      values.get("EMBEDDING_ENABLED"),
+    embeddingEnabled: resolveBoolean(
+      values,
+      "EMBEDDING_ENABLED",
       DEFAULT_SYNC_CONFIG.embeddingEnabled,
     ),
-    embeddingModel: parseString(
-      values.get("EMBEDDING_MODEL"),
+    embeddingModel: resolveString(
+      values,
+      "EMBEDDING_MODEL",
       DEFAULT_SYNC_CONFIG.embeddingModel,
     ),
-    aiScoringEnabled: parseBoolean(
-      values.get("AI_SCORING_ENABLED"),
+    aiScoringEnabled: resolveBoolean(
+      values,
+      "AI_SCORING_ENABLED",
       DEFAULT_SYNC_CONFIG.aiScoringEnabled,
     ),
-    aiScoreModel: parseString(
-      values.get("AI_SCORE_MODEL"),
+    aiScoreModel: resolveString(
+      values,
+      "AI_SCORE_MODEL",
       DEFAULT_SYNC_CONFIG.aiScoreModel,
     ),
-    aiScoreBatchSize: parseNumber(
-      values.get("AI_SCORE_BATCH_SIZE"),
+    aiScoreBatchSize: resolveNumber(
+      values,
+      "AI_SCORE_BATCH_SIZE",
       DEFAULT_SYNC_CONFIG.aiScoreBatchSize,
     ),
-    aiScoreConcurrency: parseNumber(
-      values.get("AI_SCORE_CONCURRENCY"),
+    aiScoreConcurrency: resolveNumber(
+      values,
+      "AI_SCORE_CONCURRENCY",
       DEFAULT_SYNC_CONFIG.aiScoreConcurrency,
     ),
-    aiScoreMaxItemsPerCycle: parseNumber(
-      values.get("AI_SCORE_MAX_ITEMS_PER_CYCLE"),
+    aiScoreMaxItemsPerCycle: resolveNumber(
+      values,
+      "AI_SCORE_MAX_ITEMS_PER_CYCLE",
       DEFAULT_SYNC_CONFIG.aiScoreMaxItemsPerCycle,
     ),
-    scoringEnabled: parseBoolean(
-      values.get("SCORING_ENABLED"),
+    scoringEnabled: resolveBoolean(
+      values,
+      "SCORING_ENABLED",
       DEFAULT_SYNC_CONFIG.scoringEnabled,
     ),
-    scoreWindowDays: parseNumber(
-      values.get("SCORE_WINDOW_DAYS"),
+    scoreWindowDays: resolveNumber(
+      values,
+      "SCORE_WINDOW_DAYS",
       DEFAULT_SYNC_CONFIG.scoreWindowDays,
     ),
-    ratingLookbackDays: parseNumber(
-      values.get("RATING_LOOKBACK_DAYS"),
+    ratingLookbackDays: resolveNumber(
+      values,
+      "RATING_LOOKBACK_DAYS",
       DEFAULT_SYNC_CONFIG.ratingLookbackDays,
     ),
-    ratingHalfLifeDays: parseNumber(
-      values.get("RATING_HALF_LIFE_DAYS"),
+    ratingHalfLifeDays: resolveNumber(
+      values,
+      "RATING_HALF_LIFE_DAYS",
       DEFAULT_SYNC_CONFIG.ratingHalfLifeDays,
     ),
-    scoreMinIntervalMinutes: parseNumber(
-      values.get("SCORE_MIN_INTERVAL_MINUTES"),
+    scoreMinIntervalMinutes: resolveNumber(
+      values,
+      "SCORE_MIN_INTERVAL_MINUTES",
       DEFAULT_SYNC_CONFIG.scoreMinIntervalMinutes,
     ),
-    recommendMinScore: parseNumber(
-      values.get("RECOMMEND_MIN_SCORE"),
+    recommendMinScore: resolveNumber(
+      values,
+      "RECOMMEND_MIN_SCORE",
       DEFAULT_SYNC_CONFIG.recommendMinScore,
     ),
   };

@@ -89,6 +89,49 @@ describe("mergeSyncConfig", () => {
   });
 });
 
+describe("mergeSyncConfig environment defaults", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("uses environment variables when no DB row exists", () => {
+    vi.stubEnv("SYNC_INTERVAL_MINUTES", "30");
+    vi.stubEnv("EMBEDDING_ENABLED", "false");
+    vi.stubEnv("EMBEDDING_MODEL", "env-embedding-model");
+    vi.stubEnv("RECOMMEND_MIN_SCORE", "0.7");
+
+    const c = mergeSyncConfig([]);
+
+    expect(c.intervalMinutes).toBe(30);
+    expect(c.embeddingEnabled).toBe(false);
+    expect(c.embeddingModel).toBe("env-embedding-model");
+    expect(c.recommendMinScore).toBe(0.7);
+  });
+
+  it("uses the environment when a DB row is invalid", () => {
+    vi.stubEnv("SYNC_INTERVAL_MINUTES", "25");
+
+    const c = mergeSyncConfig([
+      { key: "SYNC_INTERVAL_MINUTES", value: "not-a-number" },
+    ]);
+
+    expect(c.intervalMinutes).toBe(25);
+  });
+
+  it("lets a valid DB row override the environment", () => {
+    vi.stubEnv("SYNC_INTERVAL_MINUTES", "30");
+    vi.stubEnv("AI_SCORING_ENABLED", "true");
+
+    const c = mergeSyncConfig([
+      { key: "SYNC_INTERVAL_MINUTES", value: "7" },
+      { key: "AI_SCORING_ENABLED", value: "false" },
+    ]);
+
+    expect(c.intervalMinutes).toBe(7);
+    expect(c.aiScoringEnabled).toBe(false);
+  });
+});
+
 describe("getSyncConfig", () => {
   afterEach(() => {
     resetSyncConfigCache();
