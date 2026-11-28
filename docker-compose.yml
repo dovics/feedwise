@@ -13,6 +13,9 @@ services:
       # DATABASE_URL: postgresql://feedwise:feedwise@localhost:5432/feedwise?schema=public
       # Application configuration
       DEFAULT_ADMIN_PASSWORD: your-secret-key-change-this-in-production
+      # Worker and sync configuration
+      WORKER_ENABLED: "true"
+      SYNC_INTERVAL_MINUTES: "10"
       NODE_ENV: production
       # NextAuth configuration
       NEXTAUTH_URL: http://localhost:3000

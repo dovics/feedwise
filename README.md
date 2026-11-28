@@ -50,6 +50,15 @@
 - [ ] Bookmark and save favorites
 - [ ] Full-text search
 
+## 🐳 Background Worker & Deployment
+
+Automatic syncing and AI scoring run in a long-lived worker process. In the
+Docker image, `supervisord` starts both the Next.js server (`web`) and the
+worker (`worker`); the worker can be disabled with `WORKER_ENABLED=false`.
+
+This worker requires Docker/supervisor. Vercel serverless deployments cannot
+run it, so there you only have manual refresh and previously computed scores.
+
 ## 📄 License
 
 MIT

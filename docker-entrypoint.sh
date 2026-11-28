@@ -64,7 +64,7 @@ fi
 
 echo "Running migrations..."
 su-exec nextjs npx prisma@6 migrate deploy --schema=/app/prisma/schema.prisma
-echo "Migrations completed. Starting application..."
+echo "Migrations completed. Starting supervisor..."
 
-# Switch to nextjs user and run the application
-exec su-exec nextjs "$@"
+# supervisor runs both the web server and the worker as the nextjs user
+exec /usr/bin/supervisord -c /etc/supervisord.conf
