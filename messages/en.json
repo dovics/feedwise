@@ -92,6 +92,11 @@
       "read": "Read",
       "unread": "Unread"
     },
+    "sort": {
+      "priority": "Recommended",
+      "time": "Time"
+    },
+    "recommended": "For You",
     "search": {
       "placeholder": "Search...",
       "scope": {
@@ -100,6 +105,10 @@
         "description": "Description"
       }
     }
+  },
+  "recommended": {
+    "title": "For You",
+    "coldStart": "We're still learning your preferences. Reading and rating articles will make these recommendations more personal."
   },
   "settings": {
     "title": "Settings",

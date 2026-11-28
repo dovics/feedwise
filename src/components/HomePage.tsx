@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -10,6 +11,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { FilterTabs } from "@/components/FilterTabs";
 import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
+import { SortToggle, SortValue } from "@/components/SortToggle";
 import { Item } from "@/types/item";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -34,6 +36,7 @@ export function HomePage() {
   const [selectedFeedId, setSelectedFeedId] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [readStatusFilter, setReadStatusFilter] = useState<ReadStatusFilter>("unread");
+  const [sort, setSort] = useState<SortValue>("priority");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
   const [items, setItems] = useState<Item[]>([]);
@@ -59,7 +62,8 @@ export function HomePage() {
     query?: string,
     scope?: SearchScope,
     pageNum: number = 1,
-    append: boolean = false
+    append: boolean = false,
+    sortValue: SortValue = "priority"
   ) => {
     try {
       const params = new URLSearchParams();
@@ -70,6 +74,7 @@ export function HomePage() {
       }
       if (query) params.append("q", query);
       if (scope && scope !== "all") params.append("scope", scope);
+      params.append("sort", sortValue);
       params.append("page", pageNum.toString());
       params.append("limit", "20");
 
@@ -110,16 +115,16 @@ export function HomePage() {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [hasMore, loadingMore, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope]);
+  }, [hasMore, loadingMore, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort]);
 
   const loadMoreItems = useCallback(async () => {
     if (loadingMore || !hasMore) return;
 
     setLoadingMore(true);
     const nextPage = page + 1;
-    await fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, nextPage, true);
+    await fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, nextPage, true, sort);
     setLoadingMore(false);
-  }, [loadingMore, hasMore, page, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, fetchItems]);
+  }, [loadingMore, hasMore, page, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, fetchItems]);
 
   // Handle selection changes from Sidebar
   const handleFeedSelect = useCallback((feedId: string | null) => {
@@ -127,33 +132,68 @@ export function HomePage() {
     setSelectedTag(null);
     setItems([]);
     setPage(1);
-    fetchItems(feedId, null, readStatusFilter, searchQuery, searchScope, 1, false);
+    fetchItems(feedId, null, readStatusFilter, searchQuery, searchScope, 1, false, sort);
     setSidebarOpen(false);
-  }, [fetchItems, readStatusFilter, searchQuery, searchScope]);
+  }, [fetchItems, readStatusFilter, searchQuery, searchScope, sort]);
 
   const handleTagSelect = useCallback((tag: string | null) => {
     setSelectedFeedId(null);
     setSelectedTag(tag);
     setItems([]);
     setPage(1);
-    fetchItems(null, tag, readStatusFilter, searchQuery, searchScope, 1, false);
+    fetchItems(null, tag, readStatusFilter, searchQuery, searchScope, 1, false, sort);
     setSidebarOpen(false);
-  }, [fetchItems, readStatusFilter, searchQuery, searchScope]);
+  }, [fetchItems, readStatusFilter, searchQuery, searchScope, sort]);
 
   const handleReadStatusFilterChange = useCallback((filter: ReadStatusFilter) => {
     setReadStatusFilter(filter);
     setItems([]);
     setPage(1);
-    fetchItems(selectedFeedId, selectedTag, filter, searchQuery, searchScope, 1, false);
-  }, [fetchItems, selectedFeedId, selectedTag, searchQuery, searchScope]);
+    fetchItems(selectedFeedId, selectedTag, filter, searchQuery, searchScope, 1, false, sort);
+  }, [fetchItems, selectedFeedId, selectedTag, searchQuery, searchScope, sort]);
+
+  const handleSortChange = useCallback((nextSort: SortValue) => {
+    setSort(nextSort);
+    setItems([]);
+    setPage(1);
+    fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, nextSort);
+  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope]);
 
   const handleSearch = useCallback((query: string, scope: SearchScope) => {
     setSearchQuery(query);
     setSearchScope(scope);
     setItems([]);
     setPage(1);
-    fetchItems(selectedFeedId, selectedTag, readStatusFilter, query, scope, 1, false);
-  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter]);
+    fetchItems(selectedFeedId, selectedTag, readStatusFilter, query, scope, 1, false, sort);
+  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, sort]);
+
+  // Background refresh: poll every 60s and on focus/visibility returns. Only
+  // runs while the tab is visible and replaces the first page in place, so the
+  // user's scroll position is left untouched.
+  useEffect(() => {
+    if (status !== "authenticated") return;
+
+    const refreshFirstPage = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort);
+    };
+
+    const intervalId = setInterval(refreshFirstPage, 60_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshFirstPage();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleVisibilityChange);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleVisibilityChange);
+    };
+  }, [status, fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort]);
 
   const handleItemClick = useCallback((itemId: string) => {
     // Clean up old item cache (keep last 10)
@@ -347,10 +387,10 @@ export function HomePage() {
           }, 100);
         } catch (error) {
           console.error('Failed to restore state:', error);
-          fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false);
+          fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false, "priority");
         }
       } else {
-        fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false);
+        fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false, "priority");
       }
     }
   }, [status, router, fetchItems]);
@@ -400,6 +440,12 @@ export function HomePage() {
             <h1 className="text-2xl font-bold text-theme-primary text-wrap-balance">
               {t('nav.title')}
             </h1>
+            <Link
+              href="/recommended"
+              className="text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 py-1.5 transition-colors focus-ring"
+            >
+              {tHome('recommended')}
+            </Link>
           </div>
           <UserMenu />
         </div>
@@ -435,7 +481,7 @@ export function HomePage() {
               <Sidebar
                 onFeedSelect={handleFeedSelect}
                 onTagSelect={handleTagSelect}
-                onItemsNeedRefresh={() => fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false)}
+                onItemsNeedRefresh={() => fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort)}
               />
             </div>
           </div>
@@ -468,7 +514,7 @@ export function HomePage() {
                     <button
                       onClick={() => {
                         setMarkingAllRead(true);
-                        const body: any = {};
+                        const body: { feedId?: string; tag?: string } = {};
                         if (selectedFeedId) body.feedId = selectedFeedId;
                         if (selectedTag) body.tag = selectedTag;
 
@@ -522,10 +568,13 @@ export function HomePage() {
                     placeholder={tHome('search.placeholder') || "搜索标题和摘要..."}
                   />
                 </div>
-                <FilterTabs
-                  currentFilter={readStatusFilter}
-                  onFilterChange={handleReadStatusFilterChange}
-                />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <FilterTabs
+                    currentFilter={readStatusFilter}
+                    onFilterChange={handleReadStatusFilterChange}
+                  />
+                  <SortToggle value={sort} onChange={handleSortChange} />
+                </div>
               </div>
 
               {markReadError && (

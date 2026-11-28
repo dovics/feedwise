@@ -5,8 +5,12 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { markNeedsRescore } from "@/lib/scoring/dirty";
 
+// OPEN_READER is recorded by the reader page itself when an item is displayed;
+// OPEN_EXTERNAL is recorded when the user leaves for the original article.
+// DISMISS is intentionally excluded: it is only produced by the read route's
+// `source: "dismiss"` path so it cannot be forged from the client.
 const eventSchema = z.object({
-  type: z.literal("OPEN_EXTERNAL"),
+  type: z.enum(["OPEN_READER", "OPEN_EXTERNAL"]),
 });
 
 export async function POST(

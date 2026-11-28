@@ -92,6 +92,11 @@
       "read": "已读",
       "unread": "未读"
     },
+    "sort": {
+      "priority": "推荐",
+      "time": "时间"
+    },
+    "recommended": "为你推荐",
     "search": {
       "placeholder": "搜索...",
       "scope": {
@@ -100,6 +105,10 @@
         "description": "摘要"
       }
     }
+  },
+  "recommended": {
+    "title": "为你推荐",
+    "coldStart": "我们还不太了解你的偏好。阅读和评分文章后，推荐会更加贴合你。"
   },
   "settings": {
     "title": "个人设置",

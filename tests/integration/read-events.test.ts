@@ -166,6 +166,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(preference?.needsRescore).toBe(true);
       });
 
+      it("records OPEN_READER", async () => {
+        const { user, feed } = await createTestUserWithFeed();
+        const item = await prisma.item.create({
+          data: { title: "Reader item", feedId: feed.id },
+        });
+        signInAs(user.id);
+
+        const response = await postItemEvent(
+          jsonRequest("POST", `/api/items/${item.id}/events`, {
+            type: "OPEN_READER",
+          }),
+          itemParams(item.id),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ ok: true });
+
+        const events = await prisma.itemEvent.findMany({
+          where: { userId: user.id, itemId: item.id },
+        });
+        expect(events).toHaveLength(1);
+        expect(events[0].type).toBe("OPEN_READER");
+
+        const preference = await prisma.userPreference.findUnique({
+          where: { userId: user.id },
+        });
+        expect(preference?.needsRescore).toBe(true);
+      });
+
       it("rejects arbitrary event types", async () => {
         const { user, feed } = await createTestUserWithFeed();
         const item = await prisma.item.create({

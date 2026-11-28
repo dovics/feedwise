@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useCallback, useEffect, useRef, useState, use } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ReaderContent } from "@/components/ReaderContent";
 import { ReaderSettings } from "@/components/ReaderSettings";
+import { RatingButtons } from "@/components/RatingButtons";
 import { useThemeSettings } from "@/components/ThemeProvider";
-import { DEFAULT_READING_SETTINGS } from "@/types/reader";
+import { reportItemEvent } from "@/lib/client/item-events";
 
 interface Item {
   id: string;
@@ -15,6 +16,7 @@ interface Item {
   link: string;
   description: string;
   pubDate: string;
+  rating?: 1 | -1 | null;
   feed: {
     title: string;
   };
@@ -32,6 +34,8 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState("");
+  // Guards the one-shot open signals against React StrictMode double effects.
+  const openRecordedRef = useRef(false);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -80,6 +84,53 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
       fetchItem();
     }
   }, [id, session, t]);
+
+  // Once the item is available, record that the reader was opened and mark the
+  // item read. Both are fire-and-forget so rendering is never blocked.
+  useEffect(() => {
+    if (!item || openRecordedRef.current) return;
+    openRecordedRef.current = true;
+
+    fetch(`/api/items/${item.id}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "OPEN_READER" }),
+      keepalive: true,
+    }).catch(() => {
+      // Telemetry is best-effort.
+    });
+
+    fetch(`/api/items/${item.id}/read`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ read: true }),
+      keepalive: true,
+    }).catch(() => {
+      // Marking read is best-effort; the reader still displays the item.
+    });
+  }, [item]);
+
+  const handleRate = useCallback(async (value: 1 | -1 | null) => {
+    if (!item) return;
+
+    const previousRating = item.rating ?? null;
+    setItem(prev => (prev ? { ...prev, rating: value } : prev));
+
+    try {
+      const res = await fetch(`/api/items/${item.id}/rating`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`Rating request failed: ${res.status}`);
+      }
+    } catch (error) {
+      console.error("Failed to update item rating:", error);
+      setItem(prev => (prev ? { ...prev, rating: previousRating } : prev));
+    }
+  }, [item]);
 
   if (status === "loading" || loading) {
     return (
@@ -142,6 +193,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
             <span className="text-theme-primary font-medium">{tNav('title')}</span>
           </div>
           <div className="flex items-center gap-4">
+            <RatingButtons rating={item.rating ?? null} onRate={handleRate} />
             <button
               onClick={() => setSettingsOpen(true)}
               className="px-4 py-2 text-sm text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-2"
@@ -159,7 +211,19 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
         </div>
       </nav>
 
-      <div className="pt-20">
+      <div
+        className="pt-20"
+        onClickCapture={(event) => {
+          // ReaderContent owns the "在原网站查看" anchor. Rather than reaching
+          // into that component, report the click here through event
+          // delegation so the OPEN_EXTERNAL signal still fires.
+          const target = event.target as Element | null;
+          const anchor = target?.closest('a[target="_blank"]');
+          if (anchor?.getAttribute("href") === item.link) {
+            reportItemEvent(item.id, "OPEN_EXTERNAL");
+          }
+        }}
+      >
         <ReaderContent
           title={item.title}
           description={item.description}
