@@ -166,6 +166,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recomputeUserScores", () => {
     expect(first!.priorityScore).toBeGreaterThan(last!.priorityScore);
   });
 
+  it("derives tag preferences from a feed rating alone", async () => {
+    const now = new Date();
+    const { user } = await createTestUserWithFeed({
+      tags: ["finance"],
+      rating: 1,
+      ratingUpdatedAt: daysAgo(now, 1),
+    });
+
+    const result = await recomputeUserScores(user.id, config, now);
+
+    expect(result).toEqual({ scored: 0 });
+
+    const tagPreferences = await prisma.userTagPreference.findMany({
+      where: { userId: user.id },
+    });
+    expect(tagPreferences).toHaveLength(1);
+    expect(tagPreferences[0].tag).toBe("finance");
+    expect(tagPreferences[0].score).toBeGreaterThan(0);
+    expect(tagPreferences[0].sampleCount).toBe(1);
+
+    // A feed rating carries no embedding, so the vector stays cold-start.
+    const preference = await prisma.userPreference.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(preference.vector).toEqual([]);
+    expect(preference.needsRescore).toBe(false);
+  });
+
   it("does not crash when items have SKIPPED embedding/AI", async () => {
     const now = new Date();
     const { user, feed } = await createTestUserWithFeed({ tags: ["misc"] });

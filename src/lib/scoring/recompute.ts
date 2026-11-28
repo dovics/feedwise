@@ -123,7 +123,8 @@ export async function recomputeUserScores(
   const lookbackStart = cutoff(now, config.ratingLookbackDays);
   const windowStart = cutoff(now, config.scoreWindowDays);
 
-  const [ratings, events, items, aiModel] = await Promise.all([
+  const [ratings, events, items, feeds, preferenceSnapshot, aiModel] =
+    await Promise.all([
     prisma.itemRating.findMany({
       where: { userId, updatedAt: { gte: lookbackStart } },
       select: {
@@ -168,6 +169,22 @@ export async function recomputeUserScores(
         feed: { select: { id: true, tags: true, rating: true } },
         ratings: { where: { userId }, select: { value: true } },
       },
+    }),
+    prisma.feed.findMany({
+      where: { userId, rating: { not: null } },
+      select: {
+        id: true,
+        tags: true,
+        rating: true,
+        ratingUpdatedAt: true,
+        updatedAt: true,
+      },
+    }),
+    // Snapshot the dirty flag so a rating/event write that lands while this
+    // recompute is running is not silently cleared afterwards.
+    prisma.userPreference.findUnique({
+      where: { userId },
+      select: { needsRescore: true, rescoreRequestedAt: true },
     }),
     resolveAiScoreModel(config),
   ]);
@@ -275,6 +292,22 @@ export async function recomputeUserScores(
     });
   }
 
+  // A feed rating is itself a signal for every tag on that feed, so tag
+  // preferences can work without ratings/events on individual items.
+  for (const feed of feeds) {
+    if (feed.rating === null) {
+      continue;
+    }
+    const ratedAt = feed.ratingUpdatedAt ?? feed.updatedAt;
+    const weight =
+      feed.rating *
+      decay(ageInDays(ratedAt, now), config.ratingHalfLifeDays);
+    if (weight === 0) {
+      continue;
+    }
+    signals.push({ weight, embedding: null, tags: feed.tags });
+  }
+
   const preferenceVector = buildPreferenceVector(
     signals.flatMap((signal) =>
       signal.embedding !== null && signal.embedding.length > 0
@@ -355,28 +388,45 @@ export async function recomputeUserScores(
 
   await writeItemScores(updates);
 
-  await prisma.userPreference.upsert({
-    where: { userId },
-    create: {
-      userId,
-      vector: preferenceVector,
-      vectorUpdatedAt: now,
-      needsRescore: false,
-      rescoreRequestedAt: null,
-      lastScoredAt: now,
-      positiveCount,
-      negativeCount,
-    },
-    update: {
-      vector: preferenceVector,
-      vectorUpdatedAt: now,
-      needsRescore: false,
-      rescoreRequestedAt: null,
-      lastScoredAt: now,
-      positiveCount,
-      negativeCount,
-    },
-  });
+  const preferenceData = {
+    vector: preferenceVector,
+    vectorUpdatedAt: now,
+    lastScoredAt: now,
+    positiveCount,
+    negativeCount,
+  };
+
+  if (preferenceSnapshot === null) {
+    // No row existed when we started: insert one, but never overwrite a row a
+    // concurrent `markNeedsRescore` may have created in the meantime.
+    await prisma.userPreference.createMany({
+      data: [
+        {
+          userId,
+          ...preferenceData,
+          needsRescore: false,
+          rescoreRequestedAt: null,
+        },
+      ],
+      skipDuplicates: true,
+    });
+  } else {
+    // Clear the dirty flag only when no new signal arrived since our snapshot.
+    // A moved `rescoreRequestedAt`/`needsRescore` leaves the flag set so the
+    // next cycle rescores against the newer signals.
+    await prisma.userPreference.updateMany({
+      where: {
+        userId,
+        needsRescore: preferenceSnapshot.needsRescore,
+        rescoreRequestedAt: preferenceSnapshot.rescoreRequestedAt,
+      },
+      data: {
+        ...preferenceData,
+        needsRescore: false,
+        rescoreRequestedAt: null,
+      },
+    });
+  }
 
   return { scored: items.length };
 }
