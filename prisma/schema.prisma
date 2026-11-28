@@ -114,6 +114,7 @@ model Item {
   updatedAt         DateTime        @updatedAt @map("updated_at")
 
   @@unique([feedId, guid])
+  @@index([feedId, link])
   @@index([feedId])
   @@index([read, pubDate])
   @@index([read])

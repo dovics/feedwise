@@ -137,6 +137,9 @@ CREATE INDEX "feed_next_fetch_at_idx" ON "feed"("next_fetch_at");
 CREATE INDEX "item_feed_id_idx" ON "item"("feed_id");
 
 -- CreateIndex
+CREATE INDEX "item_feed_id_link_idx" ON "item"("feed_id", "link");
+
+-- CreateIndex
 CREATE INDEX "item_read_pub_date_idx" ON "item"("read", "pub_date");
 
 -- CreateIndex
