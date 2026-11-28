@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
+import { getSyncConfig } from "@/lib/sync/config";
+
+const MS_PER_DAY = 86_400_000;
+/** Recommended items must have been published within this window. */
+const RECOMMEND_WINDOW_DAYS = 14;
+
+/**
+ * `GET /api/items/recommended`
+ *
+ * Returns the current user's unread items from the last 14 days, excluding
+ * items they rated -1. Once the user has a preference vector, items below
+ * `RECOMMEND_MIN_SCORE` are filtered out; cold-start users see everything in
+ * priority order.
+ */
+export async function GET(req: NextRequest) {
+  const startTime = Date.now();
+  let userId: string | undefined;
+
+  try {
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user?.id) {
+      logger.logApiRequestError(
+        "GET",
+        "/api/items/recommended",
+        new Error("Unauthorized"),
+        undefined,
+        Date.now() - startTime,
+      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    userId = session.user.id;
+
+    const searchParams = req.nextUrl.searchParams;
+    const page = parseInt(searchParams.get("page") || "1");
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const skip = (page - 1) * limit;
+
+    logger.logApiRequestStart("GET", "/api/items/recommended", userId, {
+      page,
+      limit,
+    });
+
+    const [preference, config] = await Promise.all([
+      prisma.userPreference.findUnique({
+        where: { userId },
+        select: { vector: true },
+      }),
+      getSyncConfig(),
+    ]);
+
+    const coldStart = preference === null || preference.vector.length === 0;
+    const cutoff = new Date(Date.now() - RECOMMEND_WINDOW_DAYS * MS_PER_DAY);
+
+    const items = await prisma.item.findMany({
+      where: {
+        feed: { userId },
+        read: false,
+        pubDate: { gte: cutoff },
+        // Never recommend items the user explicitly disliked.
+        ratings: { none: { userId, value: -1 } },
+        ...(coldStart
+          ? {}
+          : { priorityScore: { gte: config.recommendMinScore } }),
+      },
+      include: {
+        feed: true,
+        ratings: {
+          where: { userId },
+          select: { value: true },
+        },
+      },
+      orderBy: [{ priorityScore: "desc" }, { pubDate: "desc" }],
+      skip,
+      take: limit,
+    });
+
+    // Flatten the user's rating into `rating` and drop the raw relation array.
+    const itemsWithRating = items.map(({ ratings, ...item }) => ({
+      ...item,
+      rating: ratings[0]?.value ?? null,
+    }));
+
+    logger.logApiRequestSuccess(
+      "GET",
+      "/api/items/recommended",
+      userId,
+      Date.now() - startTime,
+      { itemCount: itemsWithRating.length, coldStart },
+    );
+    return NextResponse.json({ items: itemsWithRating, coldStart });
+  } catch (error) {
+    logger.logApiRequestError(
+      "GET",
+      "/api/items/recommended",
+      error as Error,
+      userId,
+      Date.now() - startTime,
+    );
+    return NextResponse.json(
+      { error: "Failed to fetch recommended items" },
+      { status: 500 },
+    );
+  }
+}
