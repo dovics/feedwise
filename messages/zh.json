@@ -205,7 +205,18 @@
     "logout": "退出",
     "systemConfig": "系统配置",
     "systemConfigDesc": "管理平台功能和设置",
-    "loading": "加载中..."
+    "loading": "加载中...",
+    "worker": {
+      "title": "Worker 状态",
+      "running": "运行中",
+      "stopped": "已停止",
+      "heartbeat": "最近心跳",
+      "stats": "上轮同步统计",
+      "embeddingQueue": "向量嵌入队列",
+      "aiQueue": "AI 打分队列",
+      "failingFeeds": "同步失败的订阅源",
+      "none": "暂无"
+    }
   },
   "reader": {
     "settings": "主题设置",

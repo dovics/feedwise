@@ -1,0 +1,181 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+
+/** Matches the `SYNC_INTERVAL_MINUTES` default used by the sync worker. */
+const SYNC_INTERVAL_MINUTES = 10;
+
+export interface WorkerStatusFeed {
+  id: string;
+  title: string | null;
+  lastError: string | null;
+  consecutiveFailures: number;
+  lastFetchedAt: string | null;
+}
+
+export interface WorkerStatusData {
+  heartbeat: string | null;
+  now?: Date;
+  stats: unknown;
+  embedding: Record<string, number>;
+  aiScores: Record<string, number>;
+  failingFeeds: WorkerStatusFeed[];
+}
+
+interface WorkerStatusCardProps {
+  data: WorkerStatusData;
+}
+
+function isWorkerRunning(heartbeat: string | null, now: Date): boolean {
+  if (heartbeat === null) {
+    return false;
+  }
+
+  const heartbeatAt = new Date(heartbeat).getTime();
+  if (Number.isNaN(heartbeatAt)) {
+    return false;
+  }
+
+  const maxAgeMs = 2 * SYNC_INTERVAL_MINUTES * 60_000;
+  return now.getTime() - heartbeatAt <= maxAgeMs;
+}
+
+function formatStats(stats: unknown): string {
+  if (stats === null || stats === undefined) {
+    return "";
+  }
+
+  const serialized = JSON.stringify(stats, null, 2);
+  return serialized === undefined ? String(stats) : serialized;
+}
+
+function QueueCounts({
+  counts,
+  emptyLabel,
+}: {
+  counts: Record<string, number>;
+  emptyLabel: string;
+}) {
+  const entries = Object.entries(counts);
+
+  if (entries.length === 0) {
+    return <span className="text-sm text-theme-muted">{emptyLabel}</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {entries.map(([status, count]) => (
+        <span
+          key={status}
+          className="inline-flex items-center gap-1 rounded-full bg-theme-subtle px-3 py-1 text-xs font-medium text-theme-primary"
+        >
+          <span>{status}</span>
+          <span className="text-accent">{count}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Admin overview of the background worker: heartbeat freshness, last cycle
+ * statistics, embedding/AI queue counts and the feeds failing to sync.
+ */
+export function WorkerStatusCard({ data }: WorkerStatusCardProps) {
+  const t = useTranslations("admin");
+  const now = data.now ?? new Date();
+  const running = isWorkerRunning(data.heartbeat, now);
+  const stats = formatStats(data.stats);
+
+  return (
+    <section className="bg-theme-surface rounded-lg shadow-sm border border-theme">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-theme">
+        <h3 className="text-lg font-semibold text-theme-primary">
+          {t("worker.title")}
+        </h3>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+            running
+              ? "bg-green-600 text-white"
+              : "bg-red-600 text-white"
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              running ? "bg-green-200" : "bg-red-200"
+            }`}
+            aria-hidden="true"
+          />
+          {running ? t("worker.running") : t("worker.stopped")}
+        </span>
+      </div>
+
+      <div className="px-6 py-4 border-b border-theme">
+        <h4 className="text-sm font-medium text-theme-secondary mb-1">
+          {t("worker.heartbeat")}
+        </h4>
+        <p className="text-theme-primary">
+          {data.heartbeat ?? t("worker.none")}
+        </p>
+      </div>
+
+      <div className="px-6 py-4 border-b border-theme">
+        <h4 className="text-sm font-medium text-theme-secondary mb-2">
+          {t("worker.stats")}
+        </h4>
+        {stats === "" ? (
+          <span className="text-sm text-theme-muted">{t("worker.none")}</span>
+        ) : (
+          <pre className="overflow-x-auto rounded-md bg-theme-subtle p-3 text-xs text-theme-primary">
+            {stats}
+          </pre>
+        )}
+      </div>
+
+      <div className="grid gap-4 px-6 py-4 border-b border-theme sm:grid-cols-2">
+        <div>
+          <h4 className="text-sm font-medium text-theme-secondary mb-2">
+            {t("worker.embeddingQueue")}
+          </h4>
+          <QueueCounts counts={data.embedding} emptyLabel={t("worker.none")} />
+        </div>
+        <div>
+          <h4 className="text-sm font-medium text-theme-secondary mb-2">
+            {t("worker.aiQueue")}
+          </h4>
+          <QueueCounts counts={data.aiScores} emptyLabel={t("worker.none")} />
+        </div>
+      </div>
+
+      <div className="px-6 py-4">
+        <h4 className="text-sm font-medium text-theme-secondary mb-2">
+          {t("worker.failingFeeds")}
+        </h4>
+        {data.failingFeeds.length === 0 ? (
+          <span className="text-sm text-theme-muted">{t("worker.none")}</span>
+        ) : (
+          <ul className="space-y-2">
+            {data.failingFeeds.map((feed) => (
+              <li
+                key={feed.id}
+                className="rounded-md bg-theme-subtle px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-medium text-theme-primary truncate">
+                    {feed.title ?? feed.id}
+                  </span>
+                  <span className="shrink-0 text-xs font-medium text-red-600">
+                    {feed.consecutiveFailures}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-theme-secondary break-words">
+                  {feed.lastError ?? t("worker.none")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

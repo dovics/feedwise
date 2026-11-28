@@ -205,7 +205,18 @@
     "logout": "Sign Out",
     "systemConfig": "System Configuration",
     "systemConfigDesc": "Manage platform features and settings",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "worker": {
+      "title": "Worker Status",
+      "running": "Running",
+      "stopped": "Stopped",
+      "heartbeat": "Last heartbeat",
+      "stats": "Last sync stats",
+      "embeddingQueue": "Embedding queue",
+      "aiQueue": "AI scoring queue",
+      "failingFeeds": "Failing feeds",
+      "none": "None"
+    }
   },
   "reader": {
     "settings": "Theme Settings",

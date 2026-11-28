@@ -5,6 +5,13 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
+import {
+  WorkerStatusCard,
+  type WorkerStatusData,
+} from "@/components/WorkerStatusCard";
+
+/** How often the admin page refreshes the worker status, in milliseconds. */
+const WORKER_POLL_INTERVAL_MS = 30_000;
 
 interface SystemConfig {
   id: string;
@@ -27,6 +34,7 @@ export default function AdminPanel() {
   const [users, setUsers] = useState<any[]>([]);
   const [promotingUser, setPromotingUser] = useState<string | null>(null);
   const [pendingChanges, setPendingChanges] = useState<Record<string, string>>({});
+  const [worker, setWorker] = useState<WorkerStatusData | null>(null);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -38,6 +46,26 @@ export default function AdminPanel() {
         fetchConfigs();
         fetchFeeds();
         fetchUsers();
+
+        const fetchWorker = async () => {
+          try {
+            const res = await fetch("/api/admin/worker");
+            if (!res.ok) {
+              return;
+            }
+            const data = (await res.json()) as WorkerStatusData;
+            setWorker({
+              ...data,
+              heartbeat: data.heartbeat ?? null,
+            });
+          } catch (error) {
+            console.error("Failed to fetch worker status:", error);
+          }
+        };
+
+        fetchWorker();
+        const interval = setInterval(fetchWorker, WORKER_POLL_INTERVAL_MS);
+        return () => clearInterval(interval);
       }
     }
   }, [status, session, router]);
@@ -121,6 +149,102 @@ export default function AdminPanel() {
             key: "OPENAI_MODEL",
             value: process.env.OPENAI_MODEL || "gpt-4o-mini",
             description: "用于 RSS 分类的大模型名称"
+          },
+          {
+            id: "SYNC_INTERVAL_MINUTES",
+            key: "SYNC_INTERVAL_MINUTES",
+            value: "10",
+            description: "同步任务运行间隔（分钟）"
+          },
+          {
+            id: "SYNC_CONCURRENCY",
+            key: "SYNC_CONCURRENCY",
+            value: "5",
+            description: "同步任务并发数"
+          },
+          {
+            id: "SYNC_BATCH_SIZE",
+            key: "SYNC_BATCH_SIZE",
+            value: "500",
+            description: "同步批处理大小"
+          },
+          {
+            id: "EMBEDDING_ENABLED",
+            key: "EMBEDDING_ENABLED",
+            value: "true",
+            description: "是否启用向量嵌入"
+          },
+          {
+            id: "EMBEDDING_MODEL",
+            key: "EMBEDDING_MODEL",
+            value: "text-embedding-3-small",
+            description: "向量嵌入模型名称"
+          },
+          {
+            id: "AI_SCORING_ENABLED",
+            key: "AI_SCORING_ENABLED",
+            value: "true",
+            description: "是否启用 AI 打分"
+          },
+          {
+            id: "AI_SCORE_MODEL",
+            key: "AI_SCORE_MODEL",
+            value: "",
+            description: "AI 打分模型名称（留空则使用 OPENAI_MODEL）"
+          },
+          {
+            id: "AI_SCORE_BATCH_SIZE",
+            key: "AI_SCORE_BATCH_SIZE",
+            value: "10",
+            description: "AI 打分批处理大小"
+          },
+          {
+            id: "AI_SCORE_CONCURRENCY",
+            key: "AI_SCORE_CONCURRENCY",
+            value: "2",
+            description: "AI 打分并发数"
+          },
+          {
+            id: "AI_SCORE_MAX_ITEMS_PER_CYCLE",
+            key: "AI_SCORE_MAX_ITEMS_PER_CYCLE",
+            value: "200",
+            description: "每轮 AI 打分的最大条目数"
+          },
+          {
+            id: "SCORING_ENABLED",
+            key: "SCORING_ENABLED",
+            value: "true",
+            description: "是否启用推荐打分"
+          },
+          {
+            id: "SCORE_WINDOW_DAYS",
+            key: "SCORE_WINDOW_DAYS",
+            value: "30",
+            description: "打分窗口天数"
+          },
+          {
+            id: "RATING_LOOKBACK_DAYS",
+            key: "RATING_LOOKBACK_DAYS",
+            value: "180",
+            description: "评分回溯天数"
+          },
+          {
+            id: "RATING_HALF_LIFE_DAYS",
+            key: "RATING_HALF_LIFE_DAYS",
+            value: "90",
+            description: "评分半衰期（天）"
+          },
+          {
+            id: "SCORE_MIN_INTERVAL_MINUTES",
+            key: "SCORE_MIN_INTERVAL_MINUTES",
+            value: "10",
+            description: "两次打分之间的最小间隔（分钟）"
+          },
+          {
+            id: "RECOMMEND_MIN_SCORE",
+            key: "RECOMMEND_MIN_SCORE",
+            value: "0.55",
+            description: "推荐最低分数"
           }
         ];
 
@@ -244,6 +368,12 @@ export default function AdminPanel() {
           </div>
         )}
 
+        {worker && (
+          <div className="mb-6">
+            <WorkerStatusCard data={worker} />
+          </div>
+        )}
+
         {loading ? (
           <div className="flex justify-center py-12">
             <div className="text-theme-secondary">{tCommon('loading')}</div>
@@ -274,6 +404,70 @@ export default function AdminPanel() {
                     break;
                   case "OPENAI_MODEL":
                     title = "OpenAI 模型名称";
+                    isText = true;
+                    break;
+                  case "SYNC_INTERVAL_MINUTES":
+                    title = "同步任务运行间隔（分钟）";
+                    isText = true;
+                    break;
+                  case "SYNC_CONCURRENCY":
+                    title = "同步任务并发数";
+                    isText = true;
+                    break;
+                  case "SYNC_BATCH_SIZE":
+                    title = "同步批处理大小";
+                    isText = true;
+                    break;
+                  case "EMBEDDING_ENABLED":
+                    title = "启用向量嵌入";
+                    isToggle = true;
+                    break;
+                  case "EMBEDDING_MODEL":
+                    title = "向量嵌入模型名称";
+                    isText = true;
+                    break;
+                  case "AI_SCORING_ENABLED":
+                    title = "启用 AI 打分";
+                    isToggle = true;
+                    break;
+                  case "AI_SCORE_MODEL":
+                    title = "AI 打分模型名称";
+                    isText = true;
+                    break;
+                  case "AI_SCORE_BATCH_SIZE":
+                    title = "AI 打分批处理大小";
+                    isText = true;
+                    break;
+                  case "AI_SCORE_CONCURRENCY":
+                    title = "AI 打分并发数";
+                    isText = true;
+                    break;
+                  case "AI_SCORE_MAX_ITEMS_PER_CYCLE":
+                    title = "每轮 AI 打分的最大条目数";
+                    isText = true;
+                    break;
+                  case "SCORING_ENABLED":
+                    title = "启用推荐打分";
+                    isToggle = true;
+                    break;
+                  case "SCORE_WINDOW_DAYS":
+                    title = "打分窗口天数";
+                    isText = true;
+                    break;
+                  case "RATING_LOOKBACK_DAYS":
+                    title = "评分回溯天数";
+                    isText = true;
+                    break;
+                  case "RATING_HALF_LIFE_DAYS":
+                    title = "评分半衰期（天）";
+                    isText = true;
+                    break;
+                  case "SCORE_MIN_INTERVAL_MINUTES":
+                    title = "两次打分之间的最小间隔（分钟）";
+                    isText = true;
+                    break;
+                  case "RECOMMEND_MIN_SCORE":
+                    title = "推荐最低分数";
                     isText = true;
                     break;
                   default:
