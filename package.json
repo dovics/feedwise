@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:all": "vitest run",
     "docker-build": "docker build --build-arg DATABASE_URL=postgresql://feedwise:feedwise@localhost:5432/feedwise?schema=public -t dovics1/feedwise:$(git describe --tags --dirty --match='v*') .",
     "docker-build-external": "docker build --build-arg DATABASE_URL=${DATABASE_URL:-postgresql://user:password@host:5432/feedwise?schema=public} -t dovics1/feedwise:$(git describe --tags --dirty --match='v*') .",
     "docker-push": "docker push dovics1/feedwise:$(git describe --tags --dirty --match='v*')",
@@ -37,6 +40,8 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@testing-library/jest-dom": "^6.10.0",
+    "@testing-library/react": "^16.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/pg": "^8.16.0",
@@ -44,7 +49,9 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.1",
+    "jsdom": "^26.1.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }
