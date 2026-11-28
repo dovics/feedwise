@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
  */
 export async function resetDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "user", "feed", "item" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "user", "feed", "item", "content_embedding" RESTART IDENTITY CASCADE',
   );
 }
 
