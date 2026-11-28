@@ -64,7 +64,9 @@
       "refreshing": "刷新中...",
       "unsubscribe": "取消订阅",
       "deleteConfirm": "确定要取消订阅这个 RSS 源吗？",
-      "itemsCount": "篇文章"
+      "itemsCount": "篇文章",
+      "rateUp": "喜欢这个订阅源",
+      "rateDown": "不喜欢这个订阅源"
     },
     "tags": {
       "title": "标签过滤",
@@ -80,7 +82,10 @@
       "markAsReadError": "标记已读失败",
       "networkError": "网络错误，请稍后重试",
       "errorNotFound": "文章未找到 - 已从列表中移除",
-      "publishedAt": "发布于"
+      "publishedAt": "发布于",
+      "rateUp": "喜欢",
+      "rateDown": "不喜欢",
+      "ratingError": "评分失败"
     },
     "filter": {
       "all": "全部",

@@ -184,6 +184,47 @@ export function HomePage() {
     }
   }, [selectedFeedId, selectedTag, readStatusFilter, items]);
 
+  const handleRateItem = useCallback(async (
+    itemId: string,
+    value: 1 | -1 | null
+  ) => {
+    const previousRating = items.find(item => item.id === itemId)?.rating ?? null;
+
+    // Optimistic update
+    setItems(prevItems =>
+      prevItems.map(item =>
+        item.id === itemId ? { ...item, rating: value } : item
+      )
+    );
+
+    try {
+      const res = await fetch(`/api/items/${itemId}/rating`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+
+      if (!res.ok) {
+        setItems(prevItems =>
+          prevItems.map(item =>
+            item.id === itemId ? { ...item, rating: previousRating } : item
+          )
+        );
+        setMarkReadError(tHome('items.ratingError') || "Failed to rate item");
+        setTimeout(() => setMarkReadError(null), 3000);
+      }
+    } catch (error) {
+      console.error("Failed to rate item:", error);
+      setItems(prevItems =>
+        prevItems.map(item =>
+          item.id === itemId ? { ...item, rating: previousRating } : item
+        )
+      );
+      setMarkReadError(tHome('items.networkError') || "Network error. Please try again.");
+      setTimeout(() => setMarkReadError(null), 3000);
+    }
+  }, [items, tHome]);
+
   const generateSummary = useCallback(async (force: boolean = false) => {
     setSummaryLoading(true);
     setSummaryError(null);
@@ -520,13 +561,14 @@ export function HomePage() {
                 selectedFeedId={selectedFeedId}
                 feeds={[]}
                 onItemClick={handleItemClick}
-                onMarkAsRead={async (itemId) => {
+                onRateItem={handleRateItem}
+                onMarkAsRead={async (itemId, source) => {
                   try {
                     setMarkReadError(null);
                     const res = await fetch(`/api/items/${itemId}/read`, {
                       method: "PATCH",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ read: true })
+                      body: JSON.stringify({ read: true, source })
                     });
 
                     if (!res.ok) {

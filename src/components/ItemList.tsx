@@ -2,13 +2,16 @@
 
 import { Item } from "@/types/item";
 import { useTranslations } from "next-intl";
+import { RatingButtons } from "@/components/RatingButtons";
+import { reportItemEvent } from "@/lib/client/item-events";
 
 interface ItemListProps {
   items: Item[];
   selectedFeedId: string | null;
   feeds: Array<{ id: string; title: string }>;
   onItemClick: (itemId: string) => void;
-  onMarkAsRead: (itemId: string) => void;
+  onMarkAsRead: (itemId: string, source: "open" | "dismiss") => void;
+  onRateItem?: (itemId: string, value: 1 | -1 | null) => void;
   loadingMore?: boolean;
   hasMore?: boolean;
 }
@@ -19,6 +22,7 @@ export function ItemList({
   feeds,
   onItemClick,
   onMarkAsRead,
+  onRateItem,
   loadingMore = false,
   hasMore = true,
 }: ItemListProps) {
@@ -42,7 +46,11 @@ export function ItemList({
         <article
           key={item.id}
           className={`px-6 py-4 hover:bg-theme-surface/80 transition-colors ${
-            item.read ? "opacity-60" : ""
+            item.rating === -1
+              ? "opacity-50"
+              : item.read
+                ? "opacity-60"
+                : ""
           }`}
           role="listitem"
           aria-posinset={index + 1}
@@ -55,7 +63,7 @@ export function ItemList({
                 onClick={() => {
                   onItemClick(item.id);
                   if (!item.read) {
-                    onMarkAsRead(item.id);
+                    onMarkAsRead(item.id, "open");
                   }
                 }}
                 className={`text-lg font-semibold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded ${
@@ -72,6 +80,7 @@ export function ItemList({
                   href={item.link}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => reportItemEvent(item.id, "OPEN_EXTERNAL")}
                   className="px-2 py-1 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   title="打开原文"
                   aria-label={`Open original article: ${item.title} (opens in new tab)`}
@@ -92,9 +101,16 @@ export function ItemList({
                   </svg>
                   原文
                 </a>
+                {onRateItem && (
+                  <RatingButtons
+                    rating={item.rating}
+                    onRate={(value) => onRateItem(item.id, value)}
+                    size="sm"
+                  />
+                )}
                 {!item.read && (
                   <button
-                    onClick={() => onMarkAsRead(item.id)}
+                    onClick={() => onMarkAsRead(item.id, "dismiss")}
                     className="px-2 py-1 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                     title={tHome('items.markAsRead')}
                     aria-label={`Mark ${item.title} as read`}
