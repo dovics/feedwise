@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import { getOpenAIConfig } from "./openai-categorizer";
 
-interface SummaryItem {
+export interface SummaryItem {
   id: string;
   title: string;
   link?: string;
@@ -13,6 +13,58 @@ interface SummaryItem {
 
 interface GroupedItems {
   [tag: string]: SummaryItem[];
+}
+
+/**
+ * Fetches the unread items from the last 24 hours that are eligible for the
+ * daily summary, ordered by priority (highest first) and excluding items the
+ * user explicitly disliked.
+ */
+export async function getSummaryCandidates(
+  userId: string,
+  now: Date,
+): Promise<SummaryItem[]> {
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  const items = await prisma.item.findMany({
+    where: {
+      read: false,
+      pubDate: {
+        gte: twentyFourHoursAgo
+      },
+      feed: {
+        userId: userId
+      },
+      ratings: {
+        none: {
+          userId: userId,
+          value: -1
+        }
+      }
+    },
+    include: {
+      feed: {
+        select: {
+          title: true,
+          tags: true
+        }
+      }
+    },
+    orderBy: {
+      priorityScore: "desc"
+    },
+    take: 100 // Limit to 100 items for token efficiency
+  });
+
+  return items.map((item) => ({
+    id: item.id,
+    title: item.title,
+    link: item.link || undefined,
+    description: item.description ? (item.description.length > 200 ? item.description.substring(0, 200) + "..." : item.description) : undefined,
+    pubDate: item.pubDate || now,
+    feedTitle: item.feed.title || "Untitled Feed",
+    tags: item.feed.tags
+  }));
 }
 
 export interface SummaryResult {
@@ -37,33 +89,8 @@ export async function generateDailySummary(userId: string, language: string = "z
   }
 
   try {
-    // Calculate 24 hours ago
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-
-    // Fetch all unread items from the last 24 hours
-    const items = await prisma.item.findMany({
-      where: {
-        read: false,
-        pubDate: {
-          gte: twentyFourHoursAgo
-        },
-        feed: {
-          userId: userId
-        }
-      },
-      include: {
-        feed: {
-          select: {
-            title: true,
-            tags: true
-          }
-        }
-      },
-      orderBy: {
-        pubDate: "desc"
-      },
-      take: 100 // Limit to 100 items for token efficiency
-    });
+    // Fetch eligible unread items from the last 24 hours, highest priority first
+    const items = await getSummaryCandidates(userId, new Date());
 
     if (items.length === 0) {
       return {
@@ -81,26 +108,16 @@ export async function generateDailySummary(userId: string, language: string = "z
     const untagged: SummaryItem[] = [];
 
     items.forEach((item) => {
-      const summaryItem: SummaryItem = {
-        id: item.id,
-        title: item.title,
-        link: item.link || undefined,
-        description: item.description ? (item.description.length > 200 ? item.description.substring(0, 200) + "..." : item.description) : undefined,
-        pubDate: item.pubDate || new Date(),
-        feedTitle: item.feed.title || "Untitled Feed",
-        tags: item.feed.tags
-      };
-
-      const tags = item.feed.tags || [];
+      const tags = item.tags || [];
       if (tags.length > 0) {
         tags.forEach((tag) => {
           if (!grouped[tag]) {
             grouped[tag] = [];
           }
-          grouped[tag].push(summaryItem);
+          grouped[tag].push(item);
         });
       } else {
-        untagged.push(summaryItem);
+        untagged.push(item);
       }
     });
 
