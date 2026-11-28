@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SYNC_CONFIG, type SyncConfig } from "@/lib/sync/config";
-import { runSyncCycle } from "@/lib/sync/cycle";
+import { runSyncCycle, type CycleStats } from "@/lib/sync/cycle";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
@@ -99,5 +99,55 @@ describe("runSyncCycle", () => {
     expect(stats.feedsProcessed).toBe(3);
     expect(stats.feedErrors).toBe(2);
     expect(stats.newItems).toBe(2);
+  });
+
+  it("writes the heartbeat even when post-feed phases throw", async () => {
+    const calls: string[] = [];
+    let heartbeat: CycleStats | undefined;
+
+    const stats = await runSyncCycle(config, {
+      listDueFeeds: async () => ["feed-1"],
+      syncFeed: async () => {
+        calls.push("sync");
+        return { status: "new", newItems: 1, userIds: ["u1"] };
+      },
+      processEmbeddingQueue: async () => {
+        calls.push("embedding");
+        throw new Error("embeddings unavailable");
+      },
+      processAiScoreQueue: async () => {
+        calls.push("ai");
+        throw new Error("AI scoring unavailable");
+      },
+      listUsersToScore: async () => ["u1"],
+      recomputeUserScores: async () => {
+        calls.push("score");
+        return { scored: 1 };
+      },
+      cleanupOrphanCaches: async () => {
+        calls.push("cleanup");
+        throw new Error("cleanup failed");
+      },
+      writeHeartbeat: async (heartbeatStats) => {
+        calls.push("heartbeat");
+        heartbeat = heartbeatStats;
+      },
+    });
+
+    expect(calls).toEqual([
+      "sync",
+      "embedding",
+      "ai",
+      "score",
+      "cleanup",
+      "heartbeat",
+    ]);
+    // Failed phases contribute zeroed results without losing earlier stats.
+    expect(stats.embeddings).toEqual({ processed: 0, failed: 0, skipped: 0 });
+    expect(stats.aiScores).toEqual({ processed: 0, failed: 0, skipped: 0 });
+    expect(stats.feedsProcessed).toBe(1);
+    expect(stats.newItems).toBe(1);
+    expect(stats.usersScored).toBe(1);
+    expect(heartbeat).toBe(stats);
   });
 });

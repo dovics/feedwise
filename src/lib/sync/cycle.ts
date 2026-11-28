@@ -207,23 +207,48 @@ export async function runSyncCycle(
     }
   }
 
-  const embeddings = await deps.processEmbeddingQueue(config);
-  const aiScores = await deps.processAiScoreQueue(config);
-
-  let usersScored = 0;
-  const userIds = config.scoringEnabled
-    ? await deps.listUsersToScore(startedAt, config)
-    : [];
-  for (const userId of userIds) {
-    try {
-      await deps.recomputeUserScores(userId, config, startedAt);
-      usersScored += 1;
-    } catch (error) {
-      console.error(`[score] user ${userId} recompute failed`, error);
-    }
+  // Post-feed phases are isolated: a transient queue, scoring or cleanup
+  // failure must not prevent the heartbeat write (an absent heartbeat marks
+  // the worker as stopped even though it is alive). A failed phase contributes
+  // a zeroed result and the cycle keeps the stats accumulated so far.
+  let embeddings: EmbeddingQueueResult;
+  try {
+    embeddings = await deps.processEmbeddingQueue(config);
+  } catch (error) {
+    console.error("[sync] embedding queue failed", error);
+    embeddings = { processed: 0, failed: 0, skipped: 0 };
   }
 
-  await deps.cleanupOrphanCaches(startedAt);
+  let aiScores: AiScoreQueueResult;
+  try {
+    aiScores = await deps.processAiScoreQueue(config);
+  } catch (error) {
+    console.error("[sync] AI score queue failed", error);
+    aiScores = { processed: 0, failed: 0, skipped: 0 };
+  }
+
+  let usersScored = 0;
+  try {
+    const userIds = config.scoringEnabled
+      ? await deps.listUsersToScore(startedAt, config)
+      : [];
+    for (const userId of userIds) {
+      try {
+        await deps.recomputeUserScores(userId, config, startedAt);
+        usersScored += 1;
+      } catch (error) {
+        console.error(`[score] user ${userId} recompute failed`, error);
+      }
+    }
+  } catch (error) {
+    console.error("[score] user selection failed", error);
+  }
+
+  try {
+    await deps.cleanupOrphanCaches(startedAt);
+  } catch (error) {
+    console.error("[sync] orphan cache cleanup failed", error);
+  }
 
   const stats: CycleStats = {
     startedAt: startedAt.toISOString(),
