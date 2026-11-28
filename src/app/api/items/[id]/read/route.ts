@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { markNeedsRescore } from "@/lib/scoring/dirty";
+
+const readSchema = z.object({
+  read: z.boolean(),
+  source: z.enum(["open", "dismiss"]).optional(),
+});
 
 export async function PATCH(
   req: NextRequest,
@@ -38,25 +45,37 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = await req.json();
-    const { read } = body;
+    const parsed = readSchema.safeParse(await req.json());
 
-    if (typeof read !== "boolean") {
-      logger.warn('Invalid read status value', { userId, itemId, read });
+    if (!parsed.success) {
+      logger.warn('Invalid read status value', { userId, itemId });
       return NextResponse.json(
         { error: "Invalid read status" },
         { status: 400 }
       );
     }
 
-    logger.info('Updating item read status', { userId, itemId, read });
+    const { read, source } = parsed.data;
+
+    logger.info('Updating item read status', { userId, itemId, read, source });
 
     const updatedItem = await prisma.item.update({
       where: { id: itemId },
       data: { read }
     });
 
-    logger.logApiRequestSuccess('PATCH', `/api/items/${itemId}/read`, userId, Date.now() - startTime, { read, itemTitle: updatedItem.title });
+    if (read && source === "dismiss") {
+      await prisma.itemEvent.create({
+        data: {
+          userId: session.user.id,
+          itemId,
+          type: "DISMISS",
+        },
+      });
+      await markNeedsRescore(item.feed.userId);
+    }
+
+    logger.logApiRequestSuccess('PATCH', `/api/items/${itemId}/read`, userId, Date.now() - startTime, { read, source, itemTitle: updatedItem.title });
     return NextResponse.json({ item: updatedItem });
   } catch (error) {
     logger.logApiRequestError('PATCH', `/api/items/${itemId}/read`, error as Error, userId, Date.now() - startTime);
