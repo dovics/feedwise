@@ -60,7 +60,23 @@ function getDescriptionForKey(key: string): string | null {
     "REGISTRATION_ENABLED": "是否允许新用户注册",
     "OPENAI_BASE_URL": "OpenAI API 基础 URL",
     "OPENAI_API_KEY": "OpenAI API 密钥",
-    "OPENAI_MODEL": "用于 RSS 分类的大模型名称"
+    "OPENAI_MODEL": "用于 RSS 分类的大模型名称",
+    "SYNC_INTERVAL_MINUTES": "同步任务运行间隔（分钟）",
+    "SYNC_CONCURRENCY": "同步任务并发数",
+    "SYNC_BATCH_SIZE": "同步批处理大小",
+    "EMBEDDING_ENABLED": "是否启用向量嵌入",
+    "EMBEDDING_MODEL": "向量嵌入模型名称",
+    "AI_SCORING_ENABLED": "是否启用 AI 打分",
+    "AI_SCORE_MODEL": "AI 打分模型名称（留空则使用 OPENAI_MODEL）",
+    "AI_SCORE_BATCH_SIZE": "AI 打分批处理大小",
+    "AI_SCORE_CONCURRENCY": "AI 打分并发数",
+    "AI_SCORE_MAX_ITEMS_PER_CYCLE": "每轮 AI 打分的最大条目数",
+    "SCORING_ENABLED": "是否启用推荐打分",
+    "SCORE_WINDOW_DAYS": "打分窗口天数",
+    "RATING_LOOKBACK_DAYS": "评分回溯天数",
+    "RATING_HALF_LIFE_DAYS": "评分半衰期（天）",
+    "SCORE_MIN_INTERVAL_MINUTES": "两次打分之间的最小间隔（分钟）",
+    "RECOMMEND_MIN_SCORE": "推荐最低分数"
   };
   return descriptions[key] || null;
 }

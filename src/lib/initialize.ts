@@ -33,6 +33,86 @@ const DEFAULT_SYSTEM_CONFIGS: SystemConfigItem[] = [
     key: "max_items_per_feed",
     value: process.env.MAX_ITEMS_PER_FEED || "100",
     description: "每个订阅源保留的最大文章数量"
+  },
+  {
+    key: "SYNC_INTERVAL_MINUTES",
+    value: "10",
+    description: "同步任务运行间隔（分钟）"
+  },
+  {
+    key: "SYNC_CONCURRENCY",
+    value: "5",
+    description: "同步任务并发数"
+  },
+  {
+    key: "SYNC_BATCH_SIZE",
+    value: "500",
+    description: "同步批处理大小"
+  },
+  {
+    key: "EMBEDDING_ENABLED",
+    value: "true",
+    description: "是否启用向量嵌入"
+  },
+  {
+    key: "EMBEDDING_MODEL",
+    value: "text-embedding-3-small",
+    description: "向量嵌入模型名称"
+  },
+  {
+    key: "AI_SCORING_ENABLED",
+    value: "true",
+    description: "是否启用 AI 打分"
+  },
+  {
+    key: "AI_SCORE_MODEL",
+    value: "",
+    description: "AI 打分模型名称（留空则使用 OPENAI_MODEL）"
+  },
+  {
+    key: "AI_SCORE_BATCH_SIZE",
+    value: "10",
+    description: "AI 打分批处理大小"
+  },
+  {
+    key: "AI_SCORE_CONCURRENCY",
+    value: "2",
+    description: "AI 打分并发数"
+  },
+  {
+    key: "AI_SCORE_MAX_ITEMS_PER_CYCLE",
+    value: "200",
+    description: "每轮 AI 打分的最大条目数"
+  },
+  {
+    key: "SCORING_ENABLED",
+    value: "true",
+    description: "是否启用推荐打分"
+  },
+  {
+    key: "SCORE_WINDOW_DAYS",
+    value: "30",
+    description: "打分窗口天数"
+  },
+  {
+    key: "RATING_LOOKBACK_DAYS",
+    value: "180",
+    description: "评分回溯天数"
+  },
+  {
+    key: "RATING_HALF_LIFE_DAYS",
+    value: "90",
+    description: "评分半衰期（天）"
+  },
+  {
+    key: "SCORE_MIN_INTERVAL_MINUTES",
+    value: "10",
+    description: "两次打分之间的最小间隔（分钟）"
+  },
+  {
+    key: "RECOMMEND_MIN_SCORE",
+    value: "0.55",
+    description: "推荐最低分数"
   }
 ];
 
