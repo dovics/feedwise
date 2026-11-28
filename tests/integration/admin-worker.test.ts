@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
+import { resetSyncConfigCache } from "@/lib/sync/config";
 import { GET as getWorkerStatus } from "@/app/api/admin/worker/route";
 import {
   createTestFeed,
@@ -32,8 +33,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
   beforeEach(async () => {
     await resetDatabase();
     await prisma.systemConfig.deleteMany({
-      where: { key: { in: ["WORKER_HEARTBEAT", "WORKER_STATS"] } },
+      where: {
+        key: {
+          in: ["WORKER_HEARTBEAT", "WORKER_STATS", "SYNC_INTERVAL_MINUTES"],
+        },
+      },
     });
+    resetSyncConfigCache();
     mockedGetServerSession.mockReset();
   });
 
@@ -99,6 +105,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       heartbeat: string | null;
+      intervalMinutes: number;
       stats: typeof stats | null;
       embedding: Record<string, number>;
       aiScores: Record<string, number>;
@@ -106,6 +113,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
     };
 
     expect(body.heartbeat).toBe("2026-01-01T00:05:00.000Z");
+    expect(body.intervalMinutes).toBe(10);
     expect(body.stats).toEqual(stats);
     expect(body.embedding).toEqual({ PENDING: 2, DONE: 1 });
     expect(body.aiScores).toEqual({ PENDING: 1, DONE: 1, FAILED: 1 });
@@ -117,6 +125,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
       consecutiveFailures: 3,
       lastFetchedAt: "2026-01-01T00:00:00.000Z",
     });
+  });
+
+  it("reports the configured sync interval", async () => {
+    const admin = await createTestUser({ role: "ADMIN" });
+    await prisma.systemConfig.create({
+      data: { key: "SYNC_INTERVAL_MINUTES", value: "30" },
+    });
+    resetSyncConfigCache();
+    signInAs(admin.id, "ADMIN");
+
+    const response = await getWorkerStatus();
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { intervalMinutes: number };
+    expect(body.intervalMinutes).toBe(30);
   });
 
   it("allows SUPER_ADMIN and reports absent worker state as null", async () => {

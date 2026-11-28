@@ -370,7 +370,10 @@ export default function AdminPanel() {
 
         {worker && (
           <div className="mb-6">
-            <WorkerStatusCard data={worker} />
+            <WorkerStatusCard
+              data={worker}
+              intervalMinutes={worker.intervalMinutes}
+            />
           </div>
         )}
 

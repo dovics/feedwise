@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 
-/** Matches the `SYNC_INTERVAL_MINUTES` default used by the sync worker. */
-const SYNC_INTERVAL_MINUTES = 10;
+/** Fallback when the API does not report `SYNC_INTERVAL_MINUTES`. */
+const DEFAULT_INTERVAL_MINUTES = 10;
 
 export interface WorkerStatusFeed {
   id: string;
@@ -15,6 +15,7 @@ export interface WorkerStatusFeed {
 
 export interface WorkerStatusData {
   heartbeat: string | null;
+  intervalMinutes?: number;
   now?: Date;
   stats: unknown;
   embedding: Record<string, number>;
@@ -24,9 +25,14 @@ export interface WorkerStatusData {
 
 interface WorkerStatusCardProps {
   data: WorkerStatusData;
+  intervalMinutes?: number;
 }
 
-function isWorkerRunning(heartbeat: string | null, now: Date): boolean {
+function isWorkerRunning(
+  heartbeat: string | null,
+  now: Date,
+  intervalMinutes: number,
+): boolean {
   if (heartbeat === null) {
     return false;
   }
@@ -36,7 +42,7 @@ function isWorkerRunning(heartbeat: string | null, now: Date): boolean {
     return false;
   }
 
-  const maxAgeMs = 2 * SYNC_INTERVAL_MINUTES * 60_000;
+  const maxAgeMs = 2 * intervalMinutes * 60_000;
   return now.getTime() - heartbeatAt <= maxAgeMs;
 }
 
@@ -81,10 +87,13 @@ function QueueCounts({
  * Admin overview of the background worker: heartbeat freshness, last cycle
  * statistics, embedding/AI queue counts and the feeds failing to sync.
  */
-export function WorkerStatusCard({ data }: WorkerStatusCardProps) {
+export function WorkerStatusCard({
+  data,
+  intervalMinutes = data.intervalMinutes ?? DEFAULT_INTERVAL_MINUTES,
+}: WorkerStatusCardProps) {
   const t = useTranslations("admin");
   const now = data.now ?? new Date();
-  const running = isWorkerRunning(data.heartbeat, now);
+  const running = isWorkerRunning(data.heartbeat, now, intervalMinutes);
   const stats = formatStats(data.stats);
 
   return (
