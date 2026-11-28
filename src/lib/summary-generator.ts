@@ -29,9 +29,12 @@ export async function getSummaryCandidates(
   const items = await prisma.item.findMany({
     where: {
       read: false,
-      pubDate: {
-        gte: twentyFourHoursAgo
-      },
+      // Date-less items stay eligible via their insertion time (spec §7.5
+      // uses `pubDate ?? createdAt`).
+      OR: [
+        { pubDate: { gte: twentyFourHoursAgo } },
+        { pubDate: null, createdAt: { gte: twentyFourHoursAgo } },
+      ],
       feed: {
         userId: userId
       },
@@ -50,9 +53,10 @@ export async function getSummaryCandidates(
         }
       }
     },
-    orderBy: {
-      priorityScore: "desc"
-    },
+    orderBy: [
+      { priorityScore: "desc" },
+      { pubDate: "desc" },
+    ],
     take: 100 // Limit to 100 items for token efficiency
   });
 

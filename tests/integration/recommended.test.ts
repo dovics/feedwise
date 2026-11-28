@@ -199,6 +199,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
     ]);
   });
 
+  it("includes date-less items whose createdAt is inside the window", async () => {
+    const { user, feed } = await createTestUserWithFeed();
+
+    await prisma.item.create({
+      data: {
+        title: "Undated recent",
+        feedId: feed.id,
+        pubDate: null,
+        createdAt: daysAgo(1),
+        priorityScore: 0.8,
+      },
+    });
+    await prisma.item.create({
+      data: {
+        title: "Undated old",
+        feedId: feed.id,
+        pubDate: null,
+        createdAt: daysAgo(20),
+        priorityScore: 0.99,
+      },
+    });
+    signInAs(user.id);
+
+    const response = await getRecommended(recommendedRequest());
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      coldStart: boolean;
+      items: Array<{ title: string }>;
+    };
+    expect(body.coldStart).toBe(true);
+    expect(body.items.map((item) => item.title)).toEqual(["Undated recent"]);
+  });
+
   it("returns score breakdown with aiReason", async () => {
     const { user, feed } = await createTestUserWithFeed({
       tags: ["tech"],

@@ -12,8 +12,9 @@ const RECOMMEND_WINDOW_DAYS = 14;
 /**
  * `GET /api/items/recommended`
  *
- * Returns the current user's unread items from the last 14 days, excluding
- * items they rated -1. Once the user has a preference vector, items below
+ * Returns the current user's unread items from the last 14 days (using
+ * `createdAt` when `pubDate` is missing), excluding items they rated -1. Once
+ * the user has a preference vector, items below
  * `RECOMMEND_MIN_SCORE` are filtered out; cold-start users see everything in
  * priority order.
  */
@@ -62,7 +63,12 @@ export async function GET(req: NextRequest) {
       where: {
         feed: { userId },
         read: false,
-        pubDate: { gte: cutoff },
+        // Date-less items stay eligible via their insertion time (spec §7.5
+        // uses `pubDate ?? createdAt`).
+        OR: [
+          { pubDate: { gte: cutoff } },
+          { pubDate: null, createdAt: { gte: cutoff } },
+        ],
         // Never recommend items the user explicitly disliked.
         ratings: { none: { userId, value: -1 } },
         ...(coldStart

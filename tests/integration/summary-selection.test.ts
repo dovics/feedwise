@@ -58,4 +58,65 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("summary candidate selection", (
       tags: ["tech"],
     });
   });
+
+  it("includes date-less items whose createdAt is inside the 24h window", async () => {
+    const { user, feed } = await createTestUserWithFeed();
+    const now = new Date();
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR_MS);
+
+    await prisma.item.create({
+      data: {
+        title: "Undated recent",
+        feedId: feed.id,
+        pubDate: null,
+        createdAt: hoursAgo(1),
+        priorityScore: 0.8,
+      },
+    });
+    await prisma.item.create({
+      data: {
+        title: "Undated old",
+        feedId: feed.id,
+        pubDate: null,
+        createdAt: hoursAgo(30),
+        priorityScore: 0.99,
+      },
+    });
+
+    const candidates = await getSummaryCandidates(user.id, now);
+
+    expect(candidates.map((candidate) => candidate.title)).toEqual([
+      "Undated recent",
+    ]);
+  });
+
+  it("breaks priority ties by pubDate descending", async () => {
+    const { user, feed } = await createTestUserWithFeed();
+    const now = new Date();
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR_MS);
+
+    await prisma.item.create({
+      data: {
+        title: "Older",
+        feedId: feed.id,
+        pubDate: hoursAgo(3),
+        priorityScore: 0.5,
+      },
+    });
+    await prisma.item.create({
+      data: {
+        title: "Newer",
+        feedId: feed.id,
+        pubDate: hoursAgo(1),
+        priorityScore: 0.5,
+      },
+    });
+
+    const candidates = await getSummaryCandidates(user.id, now);
+
+    expect(candidates.map((candidate) => candidate.title)).toEqual([
+      "Newer",
+      "Older",
+    ]);
+  });
 });
