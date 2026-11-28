@@ -12,6 +12,7 @@ import { FilterTabs } from "@/components/FilterTabs";
 import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
 import { SortToggle, SortValue } from "@/components/SortToggle";
+import { shouldPollFirstPage } from "@/lib/client/polling";
 import { Item } from "@/types/item";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -168,13 +169,16 @@ export function HomePage() {
   }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, sort]);
 
   // Background refresh: poll every 60s and on focus/visibility returns. Only
-  // runs while the tab is visible and replaces the first page in place, so the
-  // user's scroll position is left untouched.
+  // runs while the tab is visible, and only when the user is still on page 1:
+  // replacing `items` after infinite scroll has loaded more pages would drop
+  // those pages. Polling never scrolls the page. A manual refresh resets to
+  // page 1 and re-enables polling.
   useEffect(() => {
     if (status !== "authenticated") return;
 
     const refreshFirstPage = () => {
       if (document.visibilityState !== "visible") return;
+      if (!shouldPollFirstPage(page)) return;
       fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort);
     };
 
@@ -193,7 +197,7 @@ export function HomePage() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleVisibilityChange);
     };
-  }, [status, fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort]);
+  }, [status, fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, page]);
 
   const handleItemClick = useCallback((itemId: string) => {
     // Clean up old item cache (keep last 10)
