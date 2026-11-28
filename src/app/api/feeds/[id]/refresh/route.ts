@@ -2,13 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import Parser from "rss-parser";
 import { logger } from "@/lib/logger";
-
-const parser = new Parser({
-  timeout: 15000,
-  maxRedirects: 5
-});
+import { syncFeed } from "@/lib/sync/sync-feed";
 
 export async function POST(
   req: NextRequest,
@@ -31,7 +26,7 @@ export async function POST(
 
     const feed = await prisma.feed.findUnique({
       where: { id },
-      include: { items: true }
+      select: { id: true, userId: true, url: true }
     });
 
     if (!feed || feed.userId !== session.user.id) {
@@ -39,82 +34,38 @@ export async function POST(
       return NextResponse.json({ error: "Feed not found" }, { status: 404 });
     }
 
-    let parsedFeed;
-    try {
-      logger.info('Refreshing RSS feed', { userId, feedId: id, url: feed.url });
-      parsedFeed = await parser.parseURL(feed.url);
-      logger.info('RSS feed refreshed successfully', { userId, feedId: id, itemCount: parsedFeed.items.length });
-    } catch (parseError) {
-      logger.logApiRequestError('POST', `/api/feeds/${id}/refresh`, parseError as Error, userId, Date.now() - startTime, { phase: 'rss_parse' });
+    logger.info('Refreshing RSS feed', { userId, feedId: id, url: feed.url });
+    const result = await syncFeed(id);
 
-      if (parseError instanceof Error) {
-        if (parseError.message.includes('ETIMEDOUT') || parseError.message.includes('timeout')) {
-          return NextResponse.json(
-            { error: "连接超时：无法更新 RSS 源，请检查网络连接或稍后重试" },
-            { status: 408 }
-          );
-        }
-        if (parseError.message.includes('ENOTFOUND') || parseError.message.includes('getaddrinfo')) {
-          return NextResponse.json(
-            { error: "域名解析失败：无效的 URL 或网络不可达" },
-            { status: 400 }
-          );
-        }
+    if (result.status === "error") {
+      const message = result.error ?? "未知错误";
+      logger.logApiRequestError('POST', `/api/feeds/${id}/refresh`, new Error(message), userId, Date.now() - startTime, { phase: 'rss_parse' });
+
+      if (message.includes('ETIMEDOUT') || message.toLowerCase().includes('timeout')) {
+        return NextResponse.json(
+          { error: "连接超时：无法更新 RSS 源，请检查网络连接或稍后重试" },
+          { status: 408 }
+        );
+      }
+      if (message.includes('ENOTFOUND') || message.includes('getaddrinfo')) {
+        return NextResponse.json(
+          { error: "域名解析失败：无效的 URL 或网络不可达" },
+          { status: 400 }
+        );
       }
 
       return NextResponse.json(
-        { error: "无法解析 RSS 源：" + (parseError instanceof Error ? parseError.message : "未知错误") },
+        { error: "无法解析 RSS 源：" + message },
         { status: 400 }
       );
     }
 
-    let newItemsCount = 0;
-    let filteredItemsCount = 0;
-
-    logger.info('Feed default read status', { userId, feedId: id, defaultReadStatus: feed.defaultReadStatus });
-
-    for (const item of parsedFeed.items) {
-      const existingItem = await prisma.item.findFirst({
-        where: {
-          feedId: id,
-          link: item.link
-        }
-      });
-
-      if (!existingItem && item.title) {
-        // 如果订阅源设置了标题过滤器，检查是否应该跳过此项目
-        if (feed.titleFilter) {
-          try {
-            const regex = new RegExp(feed.titleFilter, 'i');
-            if (regex.test(item.title)) {
-              // 标题匹配过滤器，跳过此项目
-              filteredItemsCount++;
-              continue;
-            }
-          } catch (error) {
-            logger.warn('Invalid regex filter during refresh', { userId, feedId: id, titleFilter: feed.titleFilter }, error as Error);
-            // 如果正则表达式无效，继续添加项目
-          }
-        }
-
-        await prisma.item.create({
-          data: {
-            title: item.title,
-            link: item.link,
-            description: item.contentSnippet || item.content || item.description,
-            pubDate: item.pubDate ? new Date(item.pubDate) : new Date(),
-            feedId: id,
-            read: feed.defaultReadStatus
-          }
-        });
-        logger.debug('Created new item with read status', { userId, feedId: id, itemTitle: item.title, readStatus: feed.defaultReadStatus });
-        newItemsCount++;
-      }
-    }
-
-    if (newItemsCount > 0 || filteredItemsCount > 0) {
-      logger.info('Feed refresh completed', { userId, feedId: id, newItemsCount, filteredItemsCount });
-    }
+    logger.info('Feed refresh completed', {
+      userId,
+      feedId: id,
+      status: result.status,
+      newItemsCount: result.newItems,
+    });
 
     const updatedFeed = await prisma.feed.findUnique({
       where: { id },
@@ -128,7 +79,7 @@ export async function POST(
       }
     });
 
-    logger.logApiRequestSuccess('POST', `/api/feeds/${id}/refresh`, userId, Date.now() - startTime, { newItemsCount, totalItems: updatedFeed?.items.length || 0 });
+    logger.logApiRequestSuccess('POST', `/api/feeds/${id}/refresh`, userId, Date.now() - startTime, { newItemsCount: result.newItems, totalItems: updatedFeed?.items.length || 0 });
     return NextResponse.json({ feed: updatedFeed });
   } catch (error) {
     logger.logApiRequestError('POST', `/api/feeds/${id}/refresh`, error as Error, userId, Date.now() - startTime);

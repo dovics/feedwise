@@ -1,15 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import Parser from "rss-parser";
+import { getSyncConfig } from "@/lib/sync/config";
+import { mapWithConcurrency } from "@/lib/sync/map-concurrency";
+import { syncFeed } from "@/lib/sync/sync-feed";
 
-const parser = new Parser({
-  timeout: 15000,
-  maxRedirects: 5
-});
-
-export async function POST(req: NextRequest) {
+export async function POST() {
   try {
     const session = await getServerSession(authOptions);
 
@@ -26,44 +23,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: "No feeds to refresh", feeds: [] });
     }
 
-    const refreshPromises = feeds.map(async (feed) => {
-      try {
-        const parsedFeed = await parser.parseURL(feed.url);
-
-        for (const item of parsedFeed.items) {
-          const existingItem = await prisma.item.findFirst({
-            where: {
-              feedId: feed.id,
-              link: item.link
-            }
-          });
-
-          if (!existingItem && item.title) {
-            await prisma.item.create({
-              data: {
-                title: item.title,
-                link: item.link,
-                description: item.contentSnippet || item.content || item.description,
-                pubDate: item.pubDate ? new Date(item.pubDate) : new Date(),
-                feedId: feed.id,
-                read: feed.defaultReadStatus
-              }
-            });
-          }
+    const config = await getSyncConfig();
+    const results = await mapWithConcurrency(
+      feeds,
+      config.concurrency,
+      async (feed) => {
+        const result = await syncFeed(feed.id, { config });
+        if (result.status === "error") {
+          console.error(`Failed to refresh feed ${feed.id}:`, result.error);
+          return false;
         }
-
-        return { id: feed.id, success: true };
-      } catch (error) {
-        console.error(`Failed to refresh feed ${feed.id}:`, error);
-        return { id: feed.id, success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+        return true;
       }
-    });
+    );
 
-    const results = await Promise.allSettled(refreshPromises);
-
-    const refreshedCount = results.filter(r =>
-      r.status === 'fulfilled' && r.value.success
-    ).length;
+    const refreshedCount = results.filter(Boolean).length;
 
     return NextResponse.json({
       message: `Refreshed ${refreshedCount}/${feeds.length} feeds`,
