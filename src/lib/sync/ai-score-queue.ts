@@ -172,6 +172,24 @@ async function requestAiScoresWithRetry(
 }
 
 /**
+ * Re-opens items whose cached importance was produced by a different model so
+ * they are rescored with the current one (spec §5.5). Idempotent and safe under
+ * concurrent workers: only rows still `DONE` with an old-model cache are
+ * flipped back to `PENDING`.
+ */
+async function reconcileAiScoreModels(model: string): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "item" AS i
+    SET "ai_score_status" = 'PENDING'::"AIScoreStatus",
+        "ai_score_attempts" = 0
+    FROM "content_score" AS cs
+    WHERE i."content_hash" = cs."hash"
+      AND i."ai_score_status" = 'DONE'::"AIScoreStatus"
+      AND btrim(cs."model") <> ${model}
+  `;
+}
+
+/**
  * Increments `aiScoreAttempts` for every item in the failed batches and marks
  * items `SKIPPED` once they reach the attempt limit.
  */
@@ -224,7 +242,9 @@ async function recordFailures(
  * failure marks the items `SKIPPED` (importance then falls back to the neutral
  * 0.5 because no `ContentScore` row exists). Explicit unsupported 4xx responses
  * skip immediately. Returns early, leaving the queue untouched, when AI scoring
- * is disabled or no API key is configured.
+ * is disabled, no API key is configured, or the resolved model is blank. Before
+ * processing, items whose cached score came from another model are reset to
+ * `PENDING` (spec §5.5).
  */
 export async function processAiScoreQueue(
   config: SyncConfig,
@@ -241,7 +261,16 @@ export async function processAiScoreQueue(
     return result;
   }
 
-  const model = config.aiScoreModel || openAIConfig.model;
+  // A blank model (after fallback and trimming) means "not configured": leave
+  // the queue untouched instead of sending `model: ""` and permanently skipping
+  // items after the provider's 4xx responses.
+  const model = (config.aiScoreModel || openAIConfig.model).trim();
+  if (model === "") {
+    return result;
+  }
+
+  await reconcileAiScoreModels(model);
+
   const queueLimit = Math.min(
     positiveInt(config.aiScoreMaxItemsPerCycle, QUEUE_HARD_LIMIT),
     QUEUE_HARD_LIMIT,
@@ -316,7 +345,7 @@ export async function processAiScoreQueue(
   const misses: HashGroup[] = [];
   for (const group of groups.values()) {
     const row = cacheByHash.get(group.hash);
-    if (row && row.model === model) {
+    if (row && row.model.trim() === model) {
       hits.push(group);
     } else {
       misses.push(group);

@@ -197,6 +197,124 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("processAiScoreQueue", () => {
     expect(cached.reason).toBe("dense and original");
   });
 
+  it("re-opens DONE items whose cached score used an old model", async () => {
+    const { feed } = await createTestUserWithFeed();
+    const item = await prisma.item.create({
+      data: {
+        feedId: feed.id,
+        title: "Stale score",
+        description: "Body",
+        contentHash: hashContent("Stale score", "Body"),
+        aiScoreStatus: "DONE",
+      },
+    });
+    await prisma.contentScore.create({
+      data: {
+        hash: item.contentHash!,
+        model: "older-chat-model",
+        importance: 0.9,
+        reason: "old",
+      },
+    });
+
+    const fetchMock = stubFetch(async (_input, init) => chatResponse(init));
+    const result = await processAiScoreQueue(config, {
+      fetchImpl: fetchImpl(fetchMock),
+      openAIConfig,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ processed: 1, failed: 0, skipped: 0 });
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    expect(after.aiScoreStatus).toBe("DONE");
+    expect(after.aiScoreAttempts).toBe(0);
+    const cached = await prisma.contentScore.findUniqueOrThrow({
+      where: { hash: item.contentHash! },
+    });
+    expect(cached.model).toBe(TEST_MODEL);
+    expect(cached.importance).toBe(0.85);
+  });
+
+  it("leaves DONE items whose cache uses the current model untouched", async () => {
+    const { feed } = await createTestUserWithFeed();
+    const item = await prisma.item.create({
+      data: {
+        feedId: feed.id,
+        title: "Fresh score",
+        description: "Body",
+        contentHash: hashContent("Fresh score", "Body"),
+        aiScoreStatus: "DONE",
+      },
+    });
+    await prisma.contentScore.create({
+      data: {
+        hash: item.contentHash!,
+        model: TEST_MODEL,
+        importance: 0.7,
+        reason: "cached",
+      },
+    });
+
+    const fetchMock = stubFetch(async (_input, init) => chatResponse(init));
+    const result = await processAiScoreQueue(config, {
+      fetchImpl: fetchImpl(fetchMock),
+      openAIConfig,
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ processed: 0, failed: 0, skipped: 0 });
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    expect(after.aiScoreStatus).toBe("DONE");
+  });
+
+  it.each([
+    { aiScoreModel: "", openAIModel: "" },
+    { aiScoreModel: "   ", openAIModel: "fallback-chat-model" },
+  ])(
+    "leaves the queue untouched when the resolved model is blank (%j)",
+    async ({ aiScoreModel, openAIModel }) => {
+      const { feed } = await createTestUserWithFeed();
+      const item = await createItem(feed.id, "No model", "Body");
+
+      const fetchMock = stubFetch(async (_input, init) => chatResponse(init));
+      const result = await processAiScoreQueue(
+        { ...config, aiScoreModel },
+        {
+          fetchImpl: fetchImpl(fetchMock),
+          openAIConfig: { ...openAIConfig, model: openAIModel },
+        },
+      );
+
+      expect(result).toEqual({ processed: 0, failed: 0, skipped: 0 });
+      expect(fetchMock).not.toHaveBeenCalled();
+      const after = await prisma.item.findUniqueOrThrow({
+        where: { id: item.id },
+      });
+      expect(after.aiScoreStatus).toBe("PENDING");
+    },
+  );
+
+  it("trims the resolved model before writing the cache", async () => {
+    const { feed } = await createTestUserWithFeed();
+    const item = await createItem(feed.id, "Padded model", "Body");
+
+    const fetchMock = stubFetch(async (_input, init) => chatResponse(init));
+    const result = await processAiScoreQueue(
+      { ...config, aiScoreModel: `  ${TEST_MODEL}  ` },
+      {
+        fetchImpl: fetchImpl(fetchMock),
+        openAIConfig,
+      },
+    );
+
+    expect(result).toEqual({ processed: 1, failed: 0, skipped: 0 });
+    expect(parseRequestBody(fetchMock.mock.calls[0][1]).model).toBe(TEST_MODEL);
+    const cached = await prisma.contentScore.findUniqueOrThrow({
+      where: { hash: item.contentHash! },
+    });
+    expect(cached.model).toBe(TEST_MODEL);
+  });
+
   it("marks SKIPPED after 3 failures and falls back to neutral", async () => {
     const { feed } = await createTestUserWithFeed();
     const item = await createItem(feed.id, "Flaky article", "Body");

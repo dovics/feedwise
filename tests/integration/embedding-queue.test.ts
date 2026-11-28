@@ -226,6 +226,100 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("processEmbeddingQueue", () => {
     expect(cached.embedding).toEqual([1, 0.5, 0.25]);
   });
 
+  it("re-opens DONE items whose cached embedding used an old model", async () => {
+    const { feed } = await createTestUserWithFeed();
+    const item = await prisma.item.create({
+      data: {
+        feedId: feed.id,
+        title: "Stale cache",
+        description: "Body",
+        contentHash: hashContent("Stale cache", "Body"),
+        embeddingStatus: "DONE",
+      },
+    });
+    await prisma.contentEmbedding.create({
+      data: {
+        hash: item.contentHash!,
+        model: "older-embedding-model",
+        embedding: [9, 9, 9],
+      },
+    });
+
+    const fetchMock = stubFetch(async (_input, init) => embeddingsResponse(init));
+    const result = await processEmbeddingQueue(config, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      openAIConfig,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ processed: 1, failed: 0, skipped: 0 });
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    expect(after.embeddingStatus).toBe("DONE");
+    expect(after.embeddingAttempts).toBe(0);
+    const cached = await prisma.contentEmbedding.findUniqueOrThrow({
+      where: { hash: item.contentHash! },
+    });
+    expect(cached.model).toBe(TEST_MODEL);
+    expect(cached.embedding).toEqual([1, 0.5, 0.25]);
+  });
+
+  it("leaves DONE items whose cache uses the current model untouched", async () => {
+    const { feed } = await createTestUserWithFeed();
+    const item = await prisma.item.create({
+      data: {
+        feedId: feed.id,
+        title: "Fresh cache",
+        description: "Body",
+        contentHash: hashContent("Fresh cache", "Body"),
+        embeddingStatus: "DONE",
+      },
+    });
+    await prisma.contentEmbedding.create({
+      data: {
+        hash: item.contentHash!,
+        model: TEST_MODEL,
+        embedding: [0.1, 0.2, 0.3],
+      },
+    });
+
+    const fetchMock = stubFetch(async (_input, init) => embeddingsResponse(init));
+    const result = await processEmbeddingQueue(config, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      openAIConfig,
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ processed: 0, failed: 0, skipped: 0 });
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    expect(after.embeddingStatus).toBe("DONE");
+  });
+
+  it.each(["", "   "])(
+    "leaves the queue untouched when the embedding model is blank (%j)",
+    async (model) => {
+      const { feed } = await createTestUserWithFeed();
+      const item = await createItem(feed.id, "No model", "Body");
+
+      const fetchMock = stubFetch(async (_input, init) =>
+        embeddingsResponse(init),
+      );
+      const result = await processEmbeddingQueue(
+        { ...config, embeddingModel: model },
+        {
+          fetchImpl: fetchMock as unknown as typeof fetch,
+          openAIConfig,
+        },
+      );
+
+      expect(result).toEqual({ processed: 0, failed: 0, skipped: 0 });
+      expect(fetchMock).not.toHaveBeenCalled();
+      const after = await prisma.item.findUniqueOrThrow({
+        where: { id: item.id },
+      });
+      expect(after.embeddingStatus).toBe("PENDING");
+    },
+  );
+
   it("marks items SKIPPED when the endpoint rejects the request (4xx)", async () => {
     const { feed } = await createTestUserWithFeed();
     const item = await createItem(feed.id, "Unsupported", "Body");
