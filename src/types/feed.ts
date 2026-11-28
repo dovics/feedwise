@@ -4,6 +4,7 @@ export interface Feed {
   url: string;
   tags: string[];
   titleFilter?: string | null;
+  rating?: 1 | -1 | null;
   _count: {
     items: number;
   };
