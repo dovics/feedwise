@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { getSyncConfig } from "@/lib/sync/config";
 
 export async function GET(req: NextRequest) {
   const startTime = Date.now();
@@ -24,10 +25,16 @@ export async function GET(req: NextRequest) {
     const readStatus = searchParams.get("read");
     const searchQuery = searchParams.get("q");
     const searchScope = searchParams.get("scope") as "all" | "title" | "description" | null;
+    const sort = searchParams.get("sort");
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "20");
 
-    logger.logApiRequestStart('GET', '/api/items', userId, { feedId, tag, readStatus, searchQuery, searchScope, page, limit });
+    // Priority ordering is only meaningful while scoring is enabled; disabling
+    // it forces the plain reverse-chronological order regardless of `sort`.
+    const scoring = await getSyncConfig();
+    const usePriority = sort !== "time" && scoring.scoringEnabled;
+
+    logger.logApiRequestStart('GET', '/api/items', userId, { feedId, tag, readStatus, searchQuery, searchScope, sort, page, limit });
 
     const skip = (page - 1) * limit;
 
@@ -84,11 +91,15 @@ export async function GET(req: NextRequest) {
         })
       },
       include: {
-        feed: true
+        feed: true,
+        ratings: {
+          where: { userId: session.user.id },
+          select: { value: true }
+        }
       },
-      orderBy: {
-        pubDate: "desc"
-      },
+      orderBy: usePriority
+        ? [{ priorityScore: "desc" }, { pubDate: "desc" }]
+        : [{ pubDate: "desc" }],
       take: limit * 2, // 获取更多项目以补偿过滤
       skip: skip
     });
@@ -101,8 +112,14 @@ export async function GET(req: NextRequest) {
       return !filter.test(item.title); // 匹配过滤器的项目将被排除
     }).slice(0, limit); // 确保返回正确的数量
 
-    logger.logApiRequestSuccess('GET', '/api/items', userId, Date.now() - startTime, { itemCount: filteredItems.length, totalFetched: items.length });
-    return NextResponse.json({ items: filteredItems });
+    // Flatten the user's rating into `rating` and drop the raw relation array.
+    const itemsWithRating = filteredItems.map(({ ratings, ...item }) => ({
+      ...item,
+      rating: ratings[0]?.value ?? null
+    }));
+
+    logger.logApiRequestSuccess('GET', '/api/items', userId, Date.now() - startTime, { itemCount: itemsWithRating.length, totalFetched: items.length });
+    return NextResponse.json({ items: itemsWithRating });
   } catch (error) {
     logger.logApiRequestError('GET', '/api/items', error as Error, userId, Date.now() - startTime);
     return NextResponse.json(

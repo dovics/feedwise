@@ -30,6 +30,10 @@ export async function GET(
             title: true,
           },
         },
+        ratings: {
+          where: { userId: session.user.id },
+          select: { value: true },
+        },
       },
     });
 
@@ -37,7 +41,13 @@ export async function GET(
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ item });
+    const { ratings, ...itemWithoutRatings } = item;
+    return NextResponse.json({
+      item: {
+        ...itemWithoutRatings,
+        rating: ratings[0]?.value ?? null,
+      },
+    });
   } catch (error) {
     logger.error("Error fetching item", error instanceof Error ? error : new Error(String(error)));
     return NextResponse.json(
