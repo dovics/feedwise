@@ -2,7 +2,6 @@
 
 import { Feed } from "@/types/feed";
 import { useTranslations } from "next-intl";
-import { RatingButtons } from "@/components/RatingButtons";
 
 interface FeedListProps {
   feeds: Feed[];
@@ -12,7 +11,6 @@ interface FeedListProps {
   onFeedClick: (feedId: string) => void;
   onRefreshFeed: (feedId: string) => void;
   onDeleteFeed: (feedId: string) => void;
-  onRateFeed: (feedId: string, value: 1 | -1 | null) => void;
 }
 
 export function FeedList({
@@ -23,7 +21,6 @@ export function FeedList({
   onFeedClick,
   onRefreshFeed,
   onDeleteFeed,
-  onRateFeed,
 }: FeedListProps) {
   const tHome = useTranslations('home');
 
@@ -47,11 +44,6 @@ export function FeedList({
               </span>
             </button>
             <div className="flex items-center gap-0.5 flex-shrink-0">
-              <RatingButtons
-                rating={feed.rating}
-                onRate={(value) => onRateFeed(feed.id, value)}
-                size="sm"
-              />
               <button
                 onClick={() => onRefreshFeed(feed.id)}
                 disabled={refreshing === feed.id}

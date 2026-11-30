@@ -136,23 +136,35 @@ describe("computeItemScore", () => {
     expect(none.tag).toBe(0);
   });
 
-  it("combines feed rating and feed signal sum, clamped to -1..1", () => {
-    const liked = computeItemScore(
-      { feedRating: 1, feedSignalSum: 0, implicit: 0, ageDays: 0 },
+  it("derives the feed component from the feed event signal sum alone", () => {
+    const none = computeItemScore(
+      { feedSignalSum: 0, implicit: 0, ageDays: 0 },
       DEFAULT_SCORING_CONFIG,
     );
-    const disliked = computeItemScore(
-      { feedRating: -1, feedSignalSum: 0, implicit: 0, ageDays: 0 },
+    const positive = computeItemScore(
+      { feedSignalSum: 5, implicit: 0, ageDays: 0 },
+      DEFAULT_SCORING_CONFIG,
+    );
+    const negative = computeItemScore(
+      { feedSignalSum: -5, implicit: 0, ageDays: 0 },
       DEFAULT_SCORING_CONFIG,
     );
     const saturated = computeItemScore(
-      { feedRating: 1, feedSignalSum: 100, implicit: 0, ageDays: 0 },
+      { feedSignalSum: 100, implicit: 0, ageDays: 0 },
       DEFAULT_SCORING_CONFIG,
     );
 
-    expect(liked.feed).toBeCloseTo(0.7, 10);
-    expect(disliked.feed).toBeCloseTo(-0.7, 10);
+    expect(none.feed).toBeCloseTo(0, 10);
+    expect(positive.feed).toBeCloseTo(Math.tanh(1), 10);
+    expect(negative.feed).toBeCloseTo(-Math.tanh(1), 10);
     expect(saturated.feed).toBeCloseTo(1, 10);
+
+    const nan = computeItemScore(
+      { feedSignalSum: Number.NaN, implicit: 0, ageDays: 0 },
+      DEFAULT_SCORING_CONFIG,
+    );
+    expect(nan.feed).toBe(0);
+    expect(Number.isNaN(nan.priority)).toBe(false);
   });
 
   it("uses the direct rating and squashes implicit signals", () => {
@@ -200,7 +212,6 @@ describe("computeItemScore", () => {
         embedding: [1, 0],
         preferenceVector: [1, 0],
         tagScores: [0.5, -0.5],
-        feedRating: 1,
         feedSignalSum: 0,
         directRating: 1,
         implicit: 0,
@@ -210,7 +221,7 @@ describe("computeItemScore", () => {
       DEFAULT_SCORING_CONFIG,
     );
 
-    expect(score.interest).toBeCloseTo(0.655, 10);
-    expect(score.priority).toBeCloseTo(0.931, 10);
+    expect(score.interest).toBeCloseTo(0.55, 10);
+    expect(score.priority).toBeCloseTo(0.91, 10);
   });
 });

@@ -80,8 +80,6 @@ model Feed {
   nextFetchAt         DateTime? @map("next_fetch_at")
   consecutiveFailures Int       @default(0) @map("consecutive_failures")
   lastError           String?   @map("last_error")
-  rating              Int?      @map("rating")
-  ratingUpdatedAt     DateTime? @map("rating_updated_at")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
   items               Item[]

@@ -64,9 +64,7 @@
       "refreshing": "刷新中...",
       "unsubscribe": "取消订阅",
       "deleteConfirm": "确定要取消订阅这个 RSS 源吗？",
-      "itemsCount": "篇文章",
-      "rateUp": "喜欢这个订阅源",
-      "rateDown": "不喜欢这个订阅源"
+      "itemsCount": "篇文章"
     },
     "tags": {
       "title": "标签过滤",

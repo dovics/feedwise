@@ -64,7 +64,7 @@ export async function GET(
       },
       include: {
         feed: {
-          select: { id: true, tags: true, rating: true },
+          select: { id: true, tags: true },
         },
         ratings: {
           where: { userId },
@@ -156,7 +156,6 @@ export async function GET(
         embedding: embeddingRow?.embedding ?? null,
         preferenceVector: preference?.vector ?? [],
         tagScores: item.feed.tags.map((tag) => tagScores.get(tag) ?? 0),
-        feedRating: item.feed.rating,
         feedSignalSum,
         directRating: item.ratings[0]?.value ?? null,
         implicit,

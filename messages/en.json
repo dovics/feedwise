@@ -64,9 +64,7 @@
       "refreshing": "Refreshing...",
       "unsubscribe": "Unsubscribe",
       "deleteConfirm": "Are you sure you want to unsubscribe from this RSS feed?",
-      "itemsCount": "{count} items",
-      "rateUp": "Like this feed",
-      "rateDown": "Dislike this feed"
+      "itemsCount": "{count} items"
     },
     "tags": {
       "title": "Filter by Tags",

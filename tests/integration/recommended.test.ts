@@ -236,7 +236,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
   it("returns score breakdown with aiReason", async () => {
     const { user, feed } = await createTestUserWithFeed({
       tags: ["tech"],
-      rating: 1,
     });
     await prisma.userPreference.create({
       data: { userId: user.id, vector: [1, 0, 0] },

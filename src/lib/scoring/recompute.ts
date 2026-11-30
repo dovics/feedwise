@@ -104,11 +104,12 @@ async function writeItemScores(updates: ScoreUpdate[]): Promise<void> {
 /**
  * Recomputes a user's preference vector, tag preferences and priority scores.
  *
- * Ratings and events from the last `config.ratingLookbackDays` feed the
- * preference vector and tag preferences. Only items published (or created,
- * when `pubDate` is missing) within `config.scoreWindowDays` are rescored;
- * older items keep their existing score. Embeddings and AI importance are read
- * from the shared caches by `contentHash` and current model, so missing or
+ * Item ratings and implicit events from the last `config.ratingLookbackDays`
+ * feed the preference vector and tag preferences; tag preferences come only
+ * from item ratings and implicit events. Only items published (or created, when
+ * `pubDate` is missing) within `config.scoreWindowDays` are rescored; older
+ * items keep their existing score. Embeddings and AI importance are read from
+ * the shared caches by `contentHash` and current model, so missing or
  * model-mismatched cache rows degrade to "no vector" and the neutral AI value
  * instead of failing.
  *
@@ -123,7 +124,7 @@ export async function recomputeUserScores(
   const lookbackStart = cutoff(now, config.ratingLookbackDays);
   const windowStart = cutoff(now, config.scoreWindowDays);
 
-  const [ratings, events, items, feeds, preferenceSnapshot, aiModel] =
+  const [ratings, events, items, preferenceSnapshot, aiModel] =
     await Promise.all([
     prisma.itemRating.findMany({
       where: { userId, updatedAt: { gte: lookbackStart } },
@@ -166,18 +167,8 @@ export async function recomputeUserScores(
         pubDate: true,
         createdAt: true,
         contentHash: true,
-        feed: { select: { id: true, tags: true, rating: true } },
+        feed: { select: { id: true, tags: true } },
         ratings: { where: { userId }, select: { value: true } },
-      },
-    }),
-    prisma.feed.findMany({
-      where: { userId, rating: { not: null } },
-      select: {
-        id: true,
-        tags: true,
-        rating: true,
-        ratingUpdatedAt: true,
-        updatedAt: true,
       },
     }),
     // Snapshot the dirty flag so a rating/event write that lands while this
@@ -292,22 +283,6 @@ export async function recomputeUserScores(
     });
   }
 
-  // A feed rating is itself a signal for every tag on that feed, so tag
-  // preferences can work without ratings/events on individual items.
-  for (const feed of feeds) {
-    if (feed.rating === null) {
-      continue;
-    }
-    const ratedAt = feed.ratingUpdatedAt ?? feed.updatedAt;
-    const weight =
-      feed.rating *
-      decay(ageInDays(ratedAt, now), config.ratingHalfLifeDays);
-    if (weight === 0) {
-      continue;
-    }
-    signals.push({ weight, embedding: null, tags: feed.tags });
-  }
-
   const preferenceVector = buildPreferenceVector(
     signals.flatMap((signal) =>
       signal.embedding !== null && signal.embedding.length > 0
@@ -347,7 +322,6 @@ export async function recomputeUserScores(
         tagScores: item.feed.tags.map(
           (tag) => tagPreferences.get(tag)?.score ?? 0,
         ),
-        feedRating: item.feed.rating,
         feedSignalSum: feedSignalSum.get(item.feed.id) ?? 0,
         directRating: item.ratings[0]?.value ?? null,
         implicit: eventSumByItem.get(item.id) ?? 0,

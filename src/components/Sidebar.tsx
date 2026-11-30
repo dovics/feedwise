@@ -177,43 +177,6 @@ export function Sidebar({
     }
   }, [fetchFeeds, onItemsNeedRefresh, tHome]);
 
-  // Rate feed handler - optimistic update with rollback on failure
-  const handleRateFeed = useCallback(async (feedId: string, value: 1 | -1 | null) => {
-    const previousRating = feeds.find(f => f.id === feedId)?.rating ?? null;
-
-    setFeeds(prev =>
-      prev.map(feed => (feed.id === feedId ? { ...feed, rating: value } : feed))
-    );
-
-    try {
-      const res = await fetch(`/api/feeds/${feedId}/rating`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating: value }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setFeeds(prev =>
-          prev.map(feed =>
-            feed.id === feedId ? { ...feed, rating: previousRating } : feed
-          )
-        );
-        setError(data.error || tHome('items.ratingError'));
-        setTimeout(() => setError(""), 5000);
-      }
-    } catch (error) {
-      console.error("Failed to rate feed:", error);
-      setFeeds(prev =>
-        prev.map(feed =>
-          feed.id === feedId ? { ...feed, rating: previousRating } : feed
-        )
-      );
-      setError(tHome('items.ratingError'));
-      setTimeout(() => setError(""), 5000);
-    }
-  }, [feeds, tHome]);
-
   // Delete feed handler - opens confirmation dialog
   const handleDeleteFeed = useCallback(async (feedId: string) => {
     const feedToDelete = feeds.find(f => f.id === feedId);
@@ -373,7 +336,6 @@ export function Sidebar({
               onFeedClick={handleFeedClick}
               onRefreshFeed={handleRefreshFeed}
               onDeleteFeed={handleDeleteFeed}
-              onRateFeed={handleRateFeed}
             />
           </div>
         )}

@@ -3,7 +3,6 @@ import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { PUT as putItemRating } from "@/app/api/items/[id]/rating/route";
-import { PUT as putFeedRating } from "@/app/api/feeds/[id]/rating/route";
 import {
   createTestFeed,
   createTestUser,
@@ -154,94 +153,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("rating APIs", () => {
       const response = await putItemRating(
         putRequest(`/api/items/${item.id}/rating`, { value: -1 }),
         itemParams(item.id),
-      );
-      expect(response.status).toBe(200);
-
-      const preference = await prisma.userPreference.findUnique({
-        where: { userId: user.id },
-      });
-      expect(preference?.needsRescore).toBe(true);
-    });
-  });
-
-  describe("PUT /api/feeds/[id]/rating", () => {
-    it("upserts and clears a feed rating", async () => {
-      const { user, feed } = await createTestUserWithFeed();
-      signInAs(user.id);
-
-      const upsert = await putFeedRating(
-        putRequest(`/api/feeds/${feed.id}/rating`, { rating: 1 }),
-        itemParams(feed.id),
-      );
-      expect(upsert.status).toBe(200);
-      expect(await upsert.json()).toEqual({ rating: 1 });
-
-      const rated = await prisma.feed.findUniqueOrThrow({
-        where: { id: feed.id },
-      });
-      expect(rated.rating).toBe(1);
-      expect(rated.ratingUpdatedAt).not.toBeNull();
-
-      const clear = await putFeedRating(
-        putRequest(`/api/feeds/${feed.id}/rating`, { rating: null }),
-        itemParams(feed.id),
-      );
-      expect(clear.status).toBe(200);
-      expect(await clear.json()).toEqual({ rating: null });
-
-      const cleared = await prisma.feed.findUniqueOrThrow({
-        where: { id: feed.id },
-      });
-      expect(cleared.rating).toBeNull();
-      expect(cleared.ratingUpdatedAt).not.toBeNull();
-    });
-
-    it("rejects another user's feed with 403", async () => {
-      const owner = await createTestUser();
-      const feed = await createTestFeed(owner.id);
-      const intruder = await createTestUser();
-      signInAs(intruder.id);
-
-      const response = await putFeedRating(
-        putRequest(`/api/feeds/${feed.id}/rating`, { rating: 1 }),
-        itemParams(feed.id),
-      );
-      expect(response.status).toBe(403);
-
-      const after = await prisma.feed.findUniqueOrThrow({
-        where: { id: feed.id },
-      });
-      expect(after.rating).toBeNull();
-    });
-
-    it("returns 404 for an unknown feed", async () => {
-      const user = await createTestUser();
-      signInAs(user.id);
-
-      const response = await putFeedRating(
-        putRequest("/api/feeds/missing/rating", { rating: 1 }),
-        itemParams("missing"),
-      );
-      expect(response.status).toBe(404);
-    });
-
-    it("returns 401 without a session", async () => {
-      mockedGetServerSession.mockResolvedValue(null);
-
-      const response = await putFeedRating(
-        putRequest("/api/feeds/whatever/rating", { rating: 1 }),
-        itemParams("whatever"),
-      );
-      expect(response.status).toBe(401);
-    });
-
-    it("sets needsRescore", async () => {
-      const { user, feed } = await createTestUserWithFeed();
-      signInAs(user.id);
-
-      const response = await putFeedRating(
-        putRequest(`/api/feeds/${feed.id}/rating`, { rating: -1 }),
-        itemParams(feed.id),
       );
       expect(response.status).toBe(200);
 

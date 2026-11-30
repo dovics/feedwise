@@ -7,15 +7,14 @@ import { clamp, cosineSimilarity, decay, tanhSquash } from "./math";
  * `embedding` is the item embedding, `preferenceVector` the user's normalized
  * preference vector. `tagScores` are the user's tag preference scores for the
  * item's feed tags (averaged internally). `feedSignalSum` is the raw aggregate
- * of the feed's event signals (before squashing). `implicit` is this item's raw
- * event signal sum produced by `aggregateEventSignals` (before squashing).
- * `aiImportance` is the shared AI score in [0, 1] (defaults to 0.5).
+ * of the feed's item event signals (before squashing). `implicit` is this
+ * item's raw event signal sum produced by `aggregateEventSignals` (before
+ * squashing). `aiImportance` is the shared AI score in [0, 1] (defaults to 0.5).
  */
 export interface ItemScoreInput {
   embedding?: number[] | null;
   preferenceVector?: number[] | null;
   tagScores?: number[] | null;
-  feedRating?: number | null;
   feedSignalSum?: number | null;
   directRating?: number | null;
   implicit: number;
@@ -119,12 +118,7 @@ export function computeItemScore(
           1,
         );
 
-  const feed = clamp(
-    0.7 * finiteOr(input.feedRating, 0) +
-      0.3 * tanhSquash(finiteOr(input.feedSignalSum, 0), 5),
-    -1,
-    1,
-  );
+  const feed = clamp(tanhSquash(finiteOr(input.feedSignalSum, 0), 5), -1, 1);
 
   const direct = clamp(finiteOr(input.directRating, 0), -1, 1);
 
