@@ -33,13 +33,20 @@ export function FeedList({
               onClick={() => onFeedClick(feed.id)}
               className={`flex-1 min-w-0 text-left px-3 py-2 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
                 selectedFeedId === feed.id
-                  ? "bg-accent/20 text-accent font-medium"
+                  ? "bg-[var(--theme-selection)] text-accent font-medium"
                   : "hover:bg-theme-surface text-theme-primary"
               }`}
               aria-current={selectedFeedId === feed.id ? "true" : undefined}
               aria-label={`View items from ${feed.title}`}
             >
-              <span className="truncate block" title={feed.title}>
+              <span
+                data-feed-marker
+                aria-hidden="true"
+                className={`mr-1.5 ${selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"}`}
+              >
+                ▸
+              </span>
+              <span className="truncate inline-block max-w-full align-bottom" title={feed.title}>
                 {feed.title}
               </span>
             </button>
@@ -61,7 +68,7 @@ export function FeedList({
               <button
                 onClick={() => onDeleteFeed(feed.id)}
                 disabled={deletingFeed === feed.id}
-                className="px-1.5 py-1 text-xs rounded transition-colors text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 flex-shrink-0"
+                className="px-1.5 py-1 text-xs rounded transition-colors text-danger hover:bg-danger-bg disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 flex-shrink-0"
                 title={tHome('feeds.unsubscribe')}
                 aria-label={`Unsubscribe from ${feed.title}`}
                 aria-busy={deletingFeed === feed.id}

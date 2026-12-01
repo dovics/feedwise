@@ -39,13 +39,13 @@ export default function SignIn() {
     <div className="min-h-screen flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
         <div>
-          <h2 className="text-3xl font-extrabold text-black text-center">
+          <h2 className="text-3xl font-extrabold text-theme-primary text-center">
             {t('title')}
           </h2>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
-          <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm">
+          <div className="bg-danger-bg text-danger p-3 rounded-md text-sm">
             {error}
           </div>
           )}
@@ -56,7 +56,7 @@ export default function SignIn() {
                 name="email"
                 type="email"
                 required
-                className="appearance-none rounded-none rounded-t-md relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-black bg-white focus:outline-none focus:ring-2 focus:ring-black sm:text-sm"
+                className="appearance-none rounded-none rounded-t-md relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('email')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -68,7 +68,7 @@ export default function SignIn() {
                 name="password"
                 type="password"
                 required
-                className="appearance-none rounded-none rounded-b-md relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-black bg-white focus:outline-none focus:ring-2 focus:ring-black sm:text-sm"
+                className="appearance-none rounded-none rounded-b-md relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('password')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -79,7 +79,7 @@ export default function SignIn() {
           <div>
             <button
               type="submit"
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-black hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black"
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md bg-accent hover:bg-accent-hover text-on-accent focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
             >
               {t('button')}
             </button>
@@ -88,7 +88,7 @@ export default function SignIn() {
           <div className="text-center">
             <Link
               href="/auth/signup"
-              className="font-medium text-black hover:text-gray-700"
+              className="font-medium text-theme-primary hover:text-theme-secondary"
             >
               {t('noAccount')} <span className="font-semibold">{t('signUp')}</span>
             </Link>

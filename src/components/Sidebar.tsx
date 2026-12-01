@@ -253,7 +253,7 @@ export function Sidebar({
         onTagClick={handleTagClick}
       />
 
-      <div className="bg-theme-surface rounded-lg shadow-theme border border-theme p-4">
+      <div className="bg-theme-surface rounded-lg shadow-theme border border-theme p-3">
         <div className="flex items-center justify-between">
           <button
             onClick={() => setFeedsExpanded(!feedsExpanded)}
@@ -321,7 +321,7 @@ export function Sidebar({
               onClick={handleAllFeedsClick}
               className={`w-full text-left px-3 py-2 rounded-md transition-colors focus-ring ${
                 !selectedFeedId
-                  ? "bg-accent/20 text-accent font-medium"
+                  ? "bg-[var(--theme-selection)] text-accent font-medium"
                   : "hover:bg-theme-surface text-theme-primary"
               }`}
               aria-pressed={!selectedFeedId}

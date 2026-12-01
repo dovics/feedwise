@@ -51,22 +51,22 @@ export default function SignUp() {
     <div className="min-h-screen flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
         <div>
-          <h2 className="text-3xl font-extrabold text-black text-center">
+          <h2 className="text-3xl font-extrabold text-theme-primary text-center">
             {t('title')}
           </h2>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm">
+            <div className="bg-danger-bg text-danger p-3 rounded-md text-sm">
               {error}
             </div>
           )}
 
           {disabled && (
-            <div className="bg-yellow-50 border border-yellow-200 p-4 rounded-md mb-4">
+            <div className="bg-warning-bg border border-warning p-4 rounded-md mb-4">
               <div className="flex items-start gap-2">
                 <svg
-                  className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5"
+                  className="w-5 h-5 text-warning flex-shrink-0 mt-0.5"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                 >
@@ -77,8 +77,8 @@ export default function SignUp() {
                   />
                 </svg>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-yellow-900">{t('disabled')}</p>
-                  <p className="text-sm text-yellow-800 mt-1">
+                  <p className="text-sm font-medium text-warning">{t('disabled')}</p>
+                  <p className="text-sm text-warning mt-1">
                     {t('disabledMessage')}
                   </p>
                 </div>
@@ -92,7 +92,7 @@ export default function SignUp() {
                 id="name"
                 name="name"
                 type="text"
-                className="appearance-none rounded-none rounded-t-md relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-black bg-white focus:outline-none focus:ring-2 focus:ring-black sm:text-sm"
+                className="appearance-none rounded-none rounded-t-md relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('name')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -104,7 +104,7 @@ export default function SignUp() {
                 name="email"
                 type="email"
                 required
-                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-black bg-white focus:outline-none focus:ring-2 focus:ring-black sm:text-sm"
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('email')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -117,7 +117,7 @@ export default function SignUp() {
                 type="password"
                 required
                 minLength={6}
-                className="appearance-none rounded-none rounded-b-md relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-black bg-white focus:outline-none focus:ring-2 focus:ring-black sm:text-sm"
+                className="appearance-none rounded-none rounded-b-md relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('password')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -128,7 +128,7 @@ export default function SignUp() {
           <div>
             <button
               type="submit"
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-black hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black"
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md bg-accent hover:bg-accent-hover text-on-accent focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
             >
               {t('button')}
             </button>
@@ -137,7 +137,7 @@ export default function SignUp() {
           <div className="text-center">
             <Link
               href="/auth/signin"
-              className="font-medium text-black hover:text-gray-700"
+              className="font-medium text-theme-primary hover:text-theme-secondary"
             >
               {t('hasAccount')} <span className="font-semibold">{t('signIn')}</span>
             </Link>

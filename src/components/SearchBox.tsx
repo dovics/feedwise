@@ -98,7 +98,7 @@ export function SearchBox({
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             placeholder={placeholder || t('search.placeholder') || "搜索..."}
-            className="block w-full pl-10 pr-10 py-2 border border-theme-subtle rounded-md leading-5 bg-theme-background placeholder-theme-secondary text-theme-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent sm:text-sm transition-colors"
+            className="block w-full pl-10 pr-10 py-2 border border-theme rounded-md leading-5 bg-theme-background placeholder-theme-secondary text-theme-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent sm:text-sm transition-colors"
             aria-label="搜索文章"
             aria-busy={isSearching}
           />
@@ -129,7 +129,7 @@ export function SearchBox({
         <select
           value={searchScope}
           onChange={handleScopeChange}
-          className="px-3 py-2 border border-theme-subtle rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
+          className="px-3 py-2 border border-theme rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
           aria-label="搜索范围"
         >
           <option value="all">{t('search.scope.all') || '全部'}</option>

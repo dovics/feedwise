@@ -61,7 +61,7 @@ export function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-message"
     >
-      <div className="bg-theme-surface rounded-lg shadow-xl max-w-md w-full p-6">
+      <div className="bg-theme-surface rounded-lg border border-theme max-w-md w-full p-6">
         <h2
           id="confirm-dialog-title"
           className="text-xl font-semibold text-theme-primary mb-2"
@@ -87,8 +87,8 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={`px-4 py-2 rounded-md transition-colors focus-ring ${
               isDangerous
-                ? "text-white bg-red-600 hover:bg-red-700"
-                : "text-white bg-accent hover:bg-accent/80"
+                ? "text-on-danger bg-danger-fill hover:bg-danger"
+                : "text-on-accent bg-accent hover:bg-accent/80"
             }`}
           >
             {confirmLabel}

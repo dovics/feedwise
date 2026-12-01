@@ -344,7 +344,7 @@ export default function AdminPanel() {
             </span>
             <button
               onClick={handleLogout}
-              className="px-4 py-2 text-sm text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors"
+              className="px-4 py-2 text-sm text-on-danger bg-danger-fill hover:opacity-90 rounded-md transition-colors"
             >
               {tAdmin('logout')}
             </button>
@@ -363,8 +363,8 @@ export default function AdminPanel() {
           </div>
 
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-sm font-medium text-red-900">{error}</p>
+          <div className="mb-6 p-4 bg-danger-bg border border-danger rounded-md">
+            <p className="text-sm font-medium text-danger">{error}</p>
           </div>
         )}
 
@@ -501,8 +501,8 @@ export default function AdminPanel() {
                             disabled={saving}
                             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                               (pendingChanges[config.key] ?? config.value) === "true"
-                                ? "bg-green-600 text-white"
-                                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                                ? "bg-success-fill text-on-success"
+                                : "bg-theme-hover text-theme-secondary"
                             } ${saving ? "opacity-50 cursor-not-allowed" : ""}`}
                           >
                             启用
@@ -512,8 +512,8 @@ export default function AdminPanel() {
                             disabled={saving}
                             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                               (pendingChanges[config.key] ?? config.value) === "false"
-                                ? "bg-red-600 text-white"
-                                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                                ? "bg-danger-fill text-on-danger"
+                                : "bg-theme-hover text-theme-secondary"
                             } ${saving ? "opacity-50 cursor-not-allowed" : ""}`}
                           >
                             禁用
@@ -547,7 +547,7 @@ export default function AdminPanel() {
                 <button
                   onClick={() => updateConfig("", "")}
                   disabled={saving || Object.keys(pendingChanges).length === 0}
-                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-6 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {saving ? "保存中..." : "保存所有配置"}
                 </button>
@@ -555,8 +555,8 @@ export default function AdminPanel() {
             </div>
 
             {session?.user?.role === "SUPER_ADMIN" && (
-              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-                <h3 className="text-lg font-semibold text-purple-900 mb-3 flex items-center gap-2">
+              <div className="bg-theme-surface border border-theme rounded-lg p-4">
+                <h3 className="text-lg font-semibold text-theme-primary mb-3 flex items-center gap-2">
                   <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                     <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
                   </svg>
@@ -588,10 +588,10 @@ export default function AdminPanel() {
                         <div className="flex items-center gap-3">
                           <div className={`flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded ${
                             user.role === "SUPER_ADMIN"
-                              ? "bg-purple-600 text-white"
+                              ? "bg-accent text-on-accent"
                               : user.role === "ADMIN"
-                              ? "bg-green-600 text-white"
-                              : "bg-gray-600 text-white"
+                              ? "bg-success-fill text-on-success"
+                              : "bg-theme-hover text-theme-primary"
                           }`}>
                             {user.role === "SUPER_ADMIN" && (
                               <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">

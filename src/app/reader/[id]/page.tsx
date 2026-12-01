@@ -134,8 +134,8 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
   if (status === "loading" || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-gray-600">{tCommon('loading')}</div>
+      <div className="min-h-screen flex items-center justify-center bg-theme-background">
+        <div className="text-theme-secondary">{tCommon('loading')}</div>
       </div>
     );
   }
@@ -146,12 +146,12 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-theme-background">
         <div className="text-center">
-          <div className="text-red-600 text-lg mb-4">{error}</div>
+          <div className="text-danger text-lg mb-4">{error}</div>
           <button
             onClick={() => router.push("/")}
-            className="px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+            className="px-4 py-2 text-on-accent bg-accent hover:bg-accent-hover rounded-md"
           >
             {tNav('home')}
           </button>
@@ -162,12 +162,12 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
   if (!item) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-theme-background">
         <div className="text-center">
-          <div className="text-gray-600 text-lg mb-4">{t('reader.errorNotFound') || "Article not found"}</div>
+          <div className="text-theme-secondary text-lg mb-4">{t('reader.errorNotFound') || "Article not found"}</div>
           <button
             onClick={() => router.push("/")}
-            className="px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+            className="px-4 py-2 text-on-accent bg-accent hover:bg-accent-hover rounded-md"
           >
             {tNav('home')}
           </button>

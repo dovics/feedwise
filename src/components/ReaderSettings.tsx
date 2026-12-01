@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { useThemeSettings } from "@/components/ThemeProvider";
-import { FONT_FAMILIES, DEFAULT_READING_SETTINGS, COLOR_PRESETS, ThemeSettings } from "@/types/reader";
+import { FONT_FAMILIES, DEFAULT_READING_SETTINGS, ThemeSettings } from "@/types/reader";
+import { PalettePicker } from "@/components/PalettePicker";
 
 interface ReaderSettingsProps {
   isOpen: boolean;
@@ -128,7 +129,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
                   }
                   className={`px-4 py-3 rounded-md text-left transition-colors ${
                     localSettings.fontFamilyName === font.label
-                      ? "bg-blue-100 text-blue-700 border-2 border-blue-500"
+                      ? "bg-accent/20 text-accent border-2 border-accent"
                       : "bg-theme-surface text-theme-primary border-2 border-transparent hover:border-theme"
                   }`}
                   style={{ fontFamily: font.value }}
@@ -143,48 +144,17 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
             <label className="block text-sm font-medium text-theme-primary mb-2">
               配色方案
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              {COLOR_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  onClick={() =>
-                    setLocalSettings({
-                      ...localSettings,
-                      backgroundColor: preset.backgroundColor,
-                      textColor: preset.textColor
-                    })
-                  }
-                  className={`px-4 py-3 rounded-md text-left transition-colors border-2 ${
-                    localSettings.backgroundColor === preset.backgroundColor &&
-                    localSettings.textColor === preset.textColor
-                      ? "border-blue-500 bg-blue-50"
-                      : "border-transparent bg-theme-surface hover:border-theme"
-                  }`}
-                  title={preset.description}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex gap-1">
-                      <div
-                        className="w-6 h-6 rounded border border-gray-300"
-                        style={{ backgroundColor: preset.backgroundColor }}
-                      />
-                      <div
-                        className="w-6 h-6 rounded border border-gray-300"
-                        style={{ backgroundColor: preset.textColor }}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-medium text-sm text-theme-primary">
-                        {preset.name}
-                      </div>
-                      <div className="text-xs text-theme-secondary">
-                        {preset.description}
-                      </div>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <PalettePicker
+              value={localSettings.themeId}
+              onChange={(themeId, bg, text) =>
+                setLocalSettings({
+                  ...localSettings,
+                  themeId,
+                  backgroundColor: bg,
+                  textColor: text
+                })
+              }
+            />
           </div>
 
           <div>
@@ -267,8 +237,8 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
             <div
               className={`p-3 rounded-md ${
                 message.type === "success"
-                  ? "bg-green-50 text-green-900"
-                  : "bg-red-50 text-red-900"
+                  ? "bg-success-bg text-success"
+                  : "bg-danger-bg text-danger"
               }`}
             >
               {message.text}

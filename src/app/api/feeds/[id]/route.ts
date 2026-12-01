@@ -2,13 +2,42 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { syncFeed } from "@/lib/sync/sync-feed";
 import { z } from "zod";
 
 const updateFeedSchema = z.object({
+  url: z
+    .string()
+    .url()
+    .refine((value) => /^https?:\/\//i.test(value), {
+      message: "Only http(s) URLs are supported"
+    })
+    .optional(),
   tags: z.array(z.string().min(1).max(50)).optional(),
   defaultReadStatus: z.boolean().optional(),
   titleFilter: z.string().nullable().optional()
 });
+
+interface FeedUpdateData {
+  url?: string;
+  tags?: string[];
+  defaultReadStatus?: boolean;
+  titleFilter?: string | null;
+  etag?: string | null;
+  lastModified?: string | null;
+  consecutiveFailures?: number;
+  lastError?: string | null;
+  nextFetchAt?: Date;
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { code?: string }).code === "P2002") ||
+    (error instanceof Error && error.message.includes("unique constraint"))
+  );
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -36,9 +65,22 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const { tags, defaultReadStatus, titleFilter } = updateFeedSchema.parse(body);
+    const { url, tags, defaultReadStatus, titleFilter } = updateFeedSchema.parse(body);
 
-    const updateData: { tags?: string[]; defaultReadStatus?: boolean; titleFilter?: string | null } = {};
+    const urlChanged = url !== undefined && url !== existingFeed.url;
+
+    const updateData: FeedUpdateData = {};
+    if (urlChanged) {
+      updateData.url = url;
+      // Validators belong to the old address; reusing them against the new one
+      // could produce a false 304. Reset failure state so the new address is
+      // attempted immediately rather than waiting out an old backoff.
+      updateData.etag = null;
+      updateData.lastModified = null;
+      updateData.consecutiveFailures = 0;
+      updateData.lastError = null;
+      updateData.nextFetchAt = new Date();
+    }
     if (tags !== undefined) {
       updateData.tags = tags;
     }
@@ -49,13 +91,25 @@ export async function PATCH(
       updateData.titleFilter = titleFilter || null;
     }
 
-    const updatedFeed = await prisma.feed.update({
-      where: { id: feedId },
-      data: updateData
-    });
+    let updatedFeed: Awaited<ReturnType<typeof prisma.feed.update>>;
+    try {
+      updatedFeed = await prisma.feed.update({
+        where: { id: feedId },
+        data: updateData
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        return NextResponse.json({ error: "该 RSS 源已存在" }, { status: 409 });
+      }
+      throw error;
+    }
 
-    // 当修改 defaultReadStatus 时，同时更新所有现有的 items
-    if (defaultReadStatus !== undefined) {
+    // 只在默认状态真正改变时批量同步现有 items；客户端每次保存都会带上该字段，
+    // 仅凭"字段存在"重写会把已读进度全部抹掉。
+    if (
+      defaultReadStatus !== undefined &&
+      defaultReadStatus !== existingFeed.defaultReadStatus
+    ) {
       await prisma.item.updateMany({
         where: {
           feedId: feedId,
@@ -67,9 +121,34 @@ export async function PATCH(
       });
     }
 
+    if (urlChanged) {
+      // A failed fetch must not undo the address change: it is stored, and the
+      // worker retries it under backoff if this attempt fails.
+      try {
+        const result = await syncFeed(feedId);
+        return NextResponse.json({
+          feed: updatedFeed,
+          sync: { status: result.status, newItems: result.newItems, error: result.error }
+        });
+      } catch (syncError) {
+        return NextResponse.json({
+          feed: updatedFeed,
+          sync: {
+            status: "error",
+            newItems: 0,
+            error: syncError instanceof Error ? syncError.message : "未知错误"
+          }
+        });
+      }
+    }
+
     return NextResponse.json({ feed: updatedFeed });
   } catch (error) {
     console.error("Feed update error:", error);
+
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json({ error: "该 RSS 源已存在" }, { status: 409 });
+    }
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

@@ -75,7 +75,7 @@ export function UserMenu() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors focus-ring"
+        className="flex items-center justify-center w-10 h-10 rounded-full bg-accent hover:bg-accent-hover text-on-accent font-medium transition-colors focus-ring"
         title={session.user?.email || 'User'}
         aria-expanded={isOpen}
         aria-haspopup="true"
@@ -86,7 +86,7 @@ export function UserMenu() {
 
       {isOpen && (
         <div
-          className="absolute right-0 mt-2 w-48 bg-theme-surface rounded-lg shadow-lg border border-theme py-1 z-[9999]"
+          className="absolute right-0 mt-2 w-48 bg-theme-surface rounded-lg border border-theme py-1 z-[9999]"
           role="menu"
           aria-label="用户菜单"
           onKeyDown={(e) => {
@@ -122,7 +122,7 @@ export function UserMenu() {
           {session.user?.role && ["ADMIN", "SUPER_ADMIN"].includes(session.user.role) && (
             <button
               onClick={() => handleNavigate('/admin')}
-              className="w-full text-left px-4 py-2 text-sm text-purple-600 dark:text-purple-400 hover:bg-theme-surface/80 transition-colors focus-ring"
+              className="w-full text-left px-4 py-2 text-sm text-accent hover:bg-theme-surface/80 transition-colors focus-ring"
               role="menuitem"
             >
               {t('admin')}
@@ -133,7 +133,7 @@ export function UserMenu() {
 
           <button
             onClick={handleLogout}
-            className="w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-theme-surface/80 transition-colors focus-ring"
+            className="w-full text-left px-4 py-2 text-sm text-danger hover:bg-theme-surface/80 transition-colors focus-ring"
             role="menuitem"
           >
             {t('logout')}

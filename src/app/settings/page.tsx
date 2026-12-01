@@ -37,10 +37,13 @@ export default function SettingsPage() {
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [editingFeedId, setEditingFeedId] = useState<string | null>(null);
   const [editingForm, setEditingForm] = useState({
+    url: "",
     tags: "",
     defaultReadStatus: false,
     titleFilter: ""
   });
+  const [notice, setNotice] = useState("");
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedUrl, setNewFeedUrl] = useState("");
   const [newFeedTitleFilter, setNewFeedTitleFilter] = useState("");
@@ -121,12 +124,23 @@ export default function SettingsPage() {
     }
   };
 
-  const updateFeed = async (feedId: string, tags: string[], defaultReadStatus: boolean, titleFilter?: string) => {
+  const updateFeed = async (feed: Feed, tags: string[], defaultReadStatus: boolean, titleFilter?: string, url?: string) => {
+    const feedId = feed.id;
     try {
       setSaving(feedId);
-      const body: any = { tags, defaultReadStatus };
+      setNotice("");
+      setError("");
+      const body: any = { tags };
+      // Only send the default status when it actually changed: sending it on
+      // every save would bulk-rewrite the read state of every existing item.
+      if (defaultReadStatus !== feed.defaultReadStatus) {
+        body.defaultReadStatus = defaultReadStatus;
+      }
       if (titleFilter !== undefined) {
         body.titleFilter = titleFilter || null;
+      }
+      if (url !== undefined) {
+        body.url = url;
       }
 
       const res = await fetch(`/api/feeds/${feedId}`, {
@@ -135,16 +149,26 @@ export default function SettingsPage() {
         body: JSON.stringify(body)
       });
 
+      const data = await res.json();
+
       if (!res.ok) {
-        const data = await res.json();
         setError(data.error || t('errors.unknown'));
         return;
       }
 
       await fetchFeeds();
       setEditingFeedId(null);
-      setEditingForm({ tags: "", defaultReadStatus: false, titleFilter: "" });
+      setEditingForm({ url: "", tags: "", defaultReadStatus: false, titleFilter: "" });
       setError("");
+
+      if (data.sync) {
+        setNotice(
+          data.sync.status === "error"
+            ? tSettings('feeds.edit.savedSyncFailed', { error: data.sync.error || t('errors.unknown') })
+            : tSettings('feeds.edit.savedSynced', { count: data.sync.newItems ?? 0 })
+        );
+        setNoticeIsError(data.sync.status === "error");
+      }
     } catch (error) {
       setError(t('errors.network'));
     } finally {
@@ -268,6 +292,7 @@ export default function SettingsPage() {
   const openEdit = (feed: Feed) => {
     setEditingFeedId(feed.id);
     setEditingForm({
+      url: feed.url,
       tags: feed.tags.join(", "),
       defaultReadStatus: feed.defaultReadStatus,
       titleFilter: feed.titleFilter || ""
@@ -276,7 +301,7 @@ export default function SettingsPage() {
 
   const cancelEdit = () => {
     setEditingFeedId(null);
-    setEditingForm({ tags: "", defaultReadStatus: false, titleFilter: "" });
+    setEditingForm({ url: "", tags: "", defaultReadStatus: false, titleFilter: "" });
   };
 
   const autoCategorizeFeed = async (feedId: string) => {
@@ -315,12 +340,34 @@ export default function SettingsPage() {
   const handleSaveEdit = () => {
     if (!editingFeedId) return;
 
+    const current = feeds.find(f => f.id === editingFeedId);
+    if (!current) return;
+
+    setNotice("");
+    setNoticeIsError(false);
+
+    const url = editingForm.url.trim();
+    if (url === "") {
+      setError(tSettings('feeds.edit.urlRequired'));
+      return;
+    }
+    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+      setError(tSettings('feeds.addFeed.error.invalidUrl'));
+      return;
+    }
+
     const tagArray = editingForm.tags
       .split(/[,，]/)
       .map(t => t.trim())
       .filter(t => t.length > 0);
 
-    updateFeed(editingFeedId, tagArray, editingForm.defaultReadStatus, editingForm.titleFilter);
+    updateFeed(
+      current,
+      tagArray,
+      editingForm.defaultReadStatus,
+      editingForm.titleFilter,
+      url !== current.url.trim() ? url : undefined
+    );
   };
 
   const toggleBatchEdit = () => {
@@ -639,7 +686,7 @@ export default function SettingsPage() {
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-gray-600">{t('common.loading')}</div>
+        <div className="text-theme-secondary">{t('common.loading')}</div>
       </div>
     );
   }
@@ -665,7 +712,7 @@ export default function SettingsPage() {
             {["ADMIN", "SUPER_ADMIN"].includes(session.user?.role || '') && (
               <a
                 href="/admin"
-                className="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-medium transition-colors"
+                className="text-sm text-accent hover:opacity-80 font-medium transition-colors"
               >
                 {t('nav.admin')}
               </a>
@@ -677,12 +724,33 @@ export default function SettingsPage() {
 
       <div className="max-w-7xl mx-auto px-6 py-8">
         {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
+          <div className="mb-6 p-4 bg-danger-bg border border-danger rounded-md">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-red-900 dark:text-red-300">{error}</p>
+              <p className="text-sm font-medium text-danger">{error}</p>
               <button
                 onClick={() => setError("")}
-                className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                className="text-sm text-danger hover:opacity-80"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {notice && (
+          <div
+            className={`mb-6 p-4 rounded-md border ${
+              noticeIsError
+                ? "bg-warning-bg border-warning"
+                : "bg-success-bg border-success"
+            }`}
+            role="status"
+          >
+            <div className="flex items-center justify-between">
+              <p className={`text-sm font-medium ${noticeIsError ? "text-warning" : "text-success"}`}>{notice}</p>
+              <button
+                onClick={() => setNotice("")}
+                className={`text-sm ${noticeIsError ? "text-warning hover:opacity-80" : "text-success hover:opacity-80"}`}
               >
                 ✕
               </button>
@@ -703,26 +771,26 @@ export default function SettingsPage() {
             <div className="flex items-center gap-3">
               <button
                 onClick={openAddFeed}
-                className="px-4 py-2 bg-accent hover:bg-opacity-80 text-white rounded-md text-sm font-medium transition-colors"
+                className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-md text-sm font-medium transition-colors"
               >
                 {tSettings('feeds.addFeed.button')}
               </button>
               <button
                 onClick={exportFeeds}
-                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium transition-colors"
+                className="px-4 py-2 bg-success-fill hover:opacity-90 text-on-success rounded-md text-sm font-medium transition-colors"
               >
                 导出 OPML
               </button>
               <button
                 onClick={openImportModal}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors"
+                className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-md text-sm font-medium transition-colors"
               >
                 导入 OPML
               </button>
               {!batchEditMode ? (
                 <button
                   onClick={toggleBatchEdit}
-                  className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md text-sm font-medium transition-colors"
+                  className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md text-sm font-medium transition-colors"
                 >
                   {tSettings('feeds.batchAddTags')}
                 </button>
@@ -730,13 +798,13 @@ export default function SettingsPage() {
                 <>
                   <button
                     onClick={toggleBatchEdit}
-                    className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-md text-sm font-medium transition-colors"
+                    className="px-4 py-2 bg-theme-hover text-theme-primary rounded-md text-sm font-medium transition-colors"
                   >
                     {t('common.cancel')}
                   </button>
                   <button
                     onClick={selectAllFeeds}
-                    className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md text-sm font-medium transition-colors"
+                    className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md text-sm font-medium transition-colors"
                   >
                     {selectedFeeds.size === feeds.length ? tSettings('feeds.cancelSelectAll') : tSettings('feeds.selectAll')}
                   </button>
@@ -746,7 +814,7 @@ export default function SettingsPage() {
           </div>
 
           {showAddFeed && (
-            <div className="mt-6 p-6 bg-accent/10 dark:bg-accent/20 border border-accent dark:border-accent/50 rounded-md">
+            <div className="mt-6 p-6 bg-accent/10 border border-accent rounded-md">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-accent">
                   {tSettings('feeds.addFeed.title')}
@@ -760,8 +828,8 @@ export default function SettingsPage() {
               </div>
 
               {addFeedError && (
-                <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
-                  <p className="text-sm text-red-800 dark:text-red-300">{addFeedError}</p>
+                <div className="mb-4 p-3 bg-danger-bg border border-danger rounded-md">
+                  <p className="text-sm text-danger">{addFeedError}</p>
                 </div>
               )}
 
@@ -832,7 +900,7 @@ export default function SettingsPage() {
                   <button
                     type="submit"
                     disabled={addingFeed}
-                    className="px-6 py-2 bg-accent hover:bg-opacity-80 text-white rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-6 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {addingFeed ? tSettings('feeds.addFeed.adding') : tSettings('feeds.addFeed.submit')}
                   </button>
@@ -840,7 +908,7 @@ export default function SettingsPage() {
                     type="button"
                     onClick={closeAddFeed}
                     disabled={addingFeed}
-                    className="px-6 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-6 py-2 bg-theme-hover text-theme-primary rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {t('common.cancel')}
                   </button>
@@ -866,25 +934,25 @@ export default function SettingsPage() {
 
                 <div className="p-6 space-y-4">
                   {importError && (
-                    <div className="p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-md">
-                      <p className="text-sm text-red-900 dark:text-red-200">{importError}</p>
+                    <div className="p-3 bg-danger-bg border border-danger rounded-md">
+                      <p className="text-sm text-danger">{importError}</p>
                     </div>
                   )}
 
                   {importResult && (
-                    <div className="p-4 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-md">
-                      <h4 className="text-sm font-semibold text-green-900 dark:text-green-200 mb-2">
+                    <div className="p-4 bg-success-bg border border-success rounded-md">
+                      <h4 className="text-sm font-semibold text-success mb-2">
                         导入完成
                       </h4>
                       <div className="space-y-1">
-                        <p className="text-sm text-green-900 dark:text-green-200">
+                        <p className="text-sm text-success">
                           ✓ 成功导入: {importResult.imported} 个
                         </p>
-                        <p className="text-sm text-green-900 dark:text-green-200">
+                        <p className="text-sm text-success">
                           ⊘ 跳过已存在: {importResult.skipped} 个
                         </p>
                         {importResult.failed > 0 && (
-                          <p className="text-sm text-red-900 dark:text-red-200">
+                          <p className="text-sm text-danger">
                             ✗ 失败: {importResult.failed} 个
                           </p>
                         )}
@@ -967,10 +1035,10 @@ export default function SettingsPage() {
           )}
 
           {batchEditMode && (
-            <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
+            <div className="mt-6 p-4 bg-info-bg border border-info rounded-md">
               <div className="flex items-center gap-4">
                 <div className="flex-1">
-                  <label className="block text-sm font-medium text-blue-900 dark:text-blue-300 mb-2">
+                  <label className="block text-sm font-medium text-info mb-2">
                     {tSettings('feeds.batchTags')}
                   </label>
                   <input
@@ -984,19 +1052,19 @@ export default function SettingsPage() {
                 <button
                   onClick={handleBatchUpdateTags}
                   disabled={selectedFeeds.size === 0 || loading}
-                  className="px-6 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-6 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? t('common.save') : tSettings('feeds.applyTo', { count: selectedFeeds.size })}
                 </button>
               </div>
-              <p className="mt-2 text-xs text-blue-800 dark:text-blue-400">
+              <p className="mt-2 text-xs text-info">
                 {tSettings('feeds.selected', { count: selectedFeeds.size })}
               </p>
             </div>
           )}
 
           <div className="bg-theme-surface rounded-lg shadow-theme border border-theme">
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center gap-4">
+            <div className="px-6 py-4 border-b border-theme flex items-center gap-4">
               <div className="flex-1">
                 <input
                   type="text"
@@ -1018,19 +1086,19 @@ export default function SettingsPage() {
                 <p className="mb-4">{tSettings('feeds.noFeeds')}</p>
                 <a
                   href="/"
-                  className="text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-info hover:underline"
                 >
                   {tSettings('feeds.goToAdd')}
                 </a>
               </div>
             ) : (
-              <div className="divide-y divide-gray-200 dark:divide-gray-700">
+              <div className="divide-y divide-theme-subtle">
                 {feeds.map((feed) => (
                   <div
                     key={feed.id}
                     className={`px-6 py-4 transition-colors ${
                       batchEditMode && selectedFeeds.has(feed.id)
-                        ? "bg-blue-50 dark:bg-blue-900/30"
+                        ? "bg-info-bg"
                         : "hover:bg-theme-hover"
                     }`}
                   >
@@ -1040,7 +1108,7 @@ export default function SettingsPage() {
                           type="checkbox"
                           checked={selectedFeeds.has(feed.id)}
                           onChange={() => toggleSelectFeed(feed.id)}
-                          className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 dark:text-blue-400 focus-ring cursor-pointer"
+                          className="mt-1 h-4 w-4 rounded border-theme text-accent focus-ring cursor-pointer"
                         />
                       )}
 
@@ -1054,7 +1122,23 @@ export default function SettingsPage() {
                               {feed.url}
                             </p>
                             {editingFeedId === feed.id ? (
-                              <div className="space-y-4 mb-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-md">
+                              <div className="space-y-4 mb-4 p-4 bg-theme-hover rounded-md">
+                                <div>
+                                  <label className="block text-sm font-medium text-theme-primary mb-2">
+                                    {tSettings('feeds.edit.urlLabel')}
+                                  </label>
+                                  <input
+                                    type="url"
+                                    value={editingForm.url}
+                                    onChange={(e) => setEditingForm({
+                                      ...editingForm,
+                                      url: e.target.value
+                                    })}
+                                    className="w-full px-3 py-2 border border-theme rounded-md focus-ring bg-theme-input text-theme-text text-sm"
+                                    spellCheck={false}
+                                    autoComplete="off"
+                                  />
+                                </div>
                                 <div>
                                   <label className="block text-sm font-medium text-theme-primary mb-2">
                                     默认状态
@@ -1089,7 +1173,7 @@ export default function SettingsPage() {
                                     <button
                                       onClick={() => autoCategorizeFeed(feed.id)}
                                       disabled={saving === feed.id}
-                                      className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                      className="px-4 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                                       title="自动识别"
                                     >
                                       {saving === feed.id ? "识别中..." : "自动识别"}
@@ -1123,7 +1207,7 @@ export default function SettingsPage() {
                                       <span
                                         key={tag}
                                         onClick={() => removeTagFromFeed(feed.id, tag)}
-                                        className="px-2 py-1 text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 rounded cursor-pointer hover:bg-red-100 dark:hover:bg-red-900 hover:text-red-800 dark:hover:text-red-200 transition-colors"
+                                        className="px-2 py-1 text-xs font-medium bg-accent/20 text-accent rounded cursor-pointer hover:bg-danger-bg hover:text-danger transition-colors"
                                         title={tSettings('feeds.clickToRemoveTag')}
                                       >
                                         {tag} ×
@@ -1134,7 +1218,7 @@ export default function SettingsPage() {
                                   )}
                                 </div>
                                 {feed.titleFilter && (
-                                  <span className="text-xs text-purple-600 dark:text-purple-400" title={`标题过滤器: ${feed.titleFilter}`}>
+                                  <span className="text-xs text-accent" title={`标题过滤器: ${feed.titleFilter}`}>
                                     🔧 已过滤
                                   </span>
                                 )}
@@ -1157,13 +1241,13 @@ export default function SettingsPage() {
                                 <button
                                   onClick={handleSaveEdit}
                                   disabled={saving === feed.id}
-                                  className="px-3 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="px-3 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                   {saving === feed.id ? "保存中" : "保存"}
                                 </button>
                                 <button
                                   onClick={cancelEdit}
-                                  className="px-3 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-md text-sm font-medium transition-colors"
+                                  className="px-3 py-2 bg-theme-hover text-theme-primary rounded-md text-sm font-medium transition-colors"
                                 >
                                   {t('common.cancel')}
                                 </button>
@@ -1185,7 +1269,7 @@ export default function SettingsPage() {
                                 <button
                                   onClick={() => handleSaveTags(feed.id)}
                                   disabled={saving === feed.id}
-                                  className="px-3 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-white rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="px-3 py-2 bg-theme-button-primary hover:bg-theme-button-primary-hover text-on-accent rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                   {saving === feed.id ? "保存中" : "添加"}
                                 </button>
@@ -1194,7 +1278,7 @@ export default function SettingsPage() {
                                     setEditingTagsId(null);
                                     setEditingTags("");
                                   }}
-                                  className="px-3 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-md text-sm font-medium transition-colors"
+                                  className="px-3 py-2 bg-theme-hover text-theme-primary rounded-md text-sm font-medium transition-colors"
                                 >
                                   {t('common.cancel')}
                                 </button>
@@ -1203,7 +1287,7 @@ export default function SettingsPage() {
                               <>
                                 <button
                                   onClick={() => openEdit(feed)}
-                                  className="p-2 text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/30 rounded-md transition-colors"
+                                  className="p-2 text-accent hover:bg-theme-hover rounded-md transition-colors"
                                   title="编辑"
                                   disabled={batchEditMode}
                                 >
@@ -1214,7 +1298,7 @@ export default function SettingsPage() {
                                     setEditingTagsId(feed.id);
                                     setEditingTags("");
                                   }}
-                                  className="p-2 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 rounded-md transition-colors"
+                                  className="p-2 text-success hover:bg-theme-hover rounded-md transition-colors"
                                   title={tSettings('feeds.addTags')}
                                   disabled={batchEditMode}
                                 >
@@ -1223,7 +1307,7 @@ export default function SettingsPage() {
                                 <button
                                   onClick={() => refreshFeed(feed.id)}
                                   disabled={refreshing.has(feed.id)}
-                                  className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="p-2 text-info hover:bg-theme-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   title={tSettings('feeds.refresh')}
                                 >
                                   {refreshing.has(feed.id) ? "⟳" : "↻"}
@@ -1231,7 +1315,7 @@ export default function SettingsPage() {
                                 <button
                                   onClick={() => deleteFeed(feed.id)}
                                   disabled={deleting.has(feed.id)}
-                                  className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="p-2 text-danger hover:bg-theme-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   title={tSettings('feeds.delete')}
                                 >
                                   {deleting.has(feed.id) ? "..." : "🗑"}
@@ -1312,7 +1396,7 @@ export default function SettingsPage() {
                         itemRetentionOnlyRead: e.target.checked
                       })}
                       disabled={cleanupLoading || cleanupSettings.itemRetentionDays === -1}
-                      className="h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-accent focus:ring-accent cursor-pointer"
+                      className="h-4 w-4 rounded border-theme text-accent focus:ring-accent cursor-pointer"
                     />
                     <span className="text-sm font-medium text-theme-primary">
                       仅清理已读文章
@@ -1343,14 +1427,14 @@ export default function SettingsPage() {
                     <button
                       onClick={updateCleanupSettings}
                       disabled={cleanupLoading}
-                      className="px-4 py-2 bg-accent hover:bg-opacity-80 text-white rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {cleanupLoading ? "保存中..." : "保存设置"}
                     </button>
                     <button
                       onClick={executeCleanup}
                       disabled={executingCleanup || cleanupSettings.itemRetentionDays === -1 || cleanupStats.eligibleCount === 0}
-                      className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 py-2 bg-danger-fill hover:opacity-90 text-on-danger rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {executingCleanup ? "清理中..." : "立即清理"}
                     </button>

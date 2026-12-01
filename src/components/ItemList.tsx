@@ -45,7 +45,7 @@ export function ItemList({
       {items.map((item, index) => (
         <article
           key={item.id}
-          className={`px-6 py-4 hover:bg-theme-surface/80 transition-colors ${
+          className={`px-4 py-2.5 hover:bg-theme-surface/80 transition-colors ${
             item.rating === -1
               ? "opacity-50"
               : item.read
@@ -73,6 +73,11 @@ export function ItemList({
                 }`}
                 aria-label={`Read ${item.title}${item.read ? " (already read)" : ""}`}
               >
+                {!item.read && (
+                  <span data-unread-marker aria-hidden="true" className="text-accent mr-1.5">
+                    ›
+                  </span>
+                )}
                 <span className="line-clamp-2">{item.title}</span>
               </a>
               <div className="flex items-center gap-2 flex-shrink-0">
@@ -120,7 +125,7 @@ export function ItemList({
                 )}
               </div>
             </div>
-            <div className="mt-1 text-sm text-theme-secondary">
+            <div className="mt-1 text-[11px] text-theme-secondary">
               <span className="truncate inline-block max-w-[200px]" title={item.feed.title}>
                 {item.feed.title}
               </span>

@@ -402,7 +402,7 @@ export function HomePage() {
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center" role="status" aria-live="polite">
-        <div className="text-gray-600">{t('common.loading')}</div>
+        <div className="text-theme-secondary">{t('common.loading')}</div>
       </div>
     );
   }
@@ -443,6 +443,7 @@ export function HomePage() {
             </button>
             <h1 className="text-2xl font-bold text-theme-primary text-wrap-balance">
               {t('nav.title')}
+              <span aria-hidden="true" className="text-accent">▌</span>
             </h1>
             <Link
               href="/recommended"
@@ -508,7 +509,7 @@ export function HomePage() {
             />
 
             <div className="bg-theme-surface rounded-lg shadow-theme border border-theme">
-              <div className="px-6 py-4 border-b border-theme-subtle">
+              <div className="px-4 py-3 border-b border-theme-subtle">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-xl font-semibold text-theme-primary text-wrap-balance">
                     {itemsTitle}
@@ -587,18 +588,18 @@ export function HomePage() {
                   role="alert"
                   aria-live="assertive"
                 >
-                  <div className="px-4 py-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md shadow-lg flex items-center justify-between gap-3">
+                  <div className="px-4 py-3 bg-danger-bg border border-danger rounded-md flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <svg className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <svg className="w-5 h-5 text-danger flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
-                      <span className="text-sm text-red-700 dark:text-red-300 truncate">
+                      <span className="text-sm text-danger truncate">
                         {markReadError}
                       </span>
                     </div>
                     <button
                       onClick={() => setMarkReadError(null)}
-                      className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-200 flex-shrink-0 focus-ring p-1"
+                      className="text-danger hover:text-theme-primary flex-shrink-0 focus-ring p-1"
                       aria-label="关闭错误提示"
                     >
                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">

@@ -172,6 +172,12 @@
           "required": "Please enter RSS feed URL",
           "invalidUrl": "URL must start with http:// or https://"
         }
+      },
+      "edit": {
+        "urlLabel": "Feed URL",
+        "urlRequired": "Please enter the feed URL",
+        "savedSynced": "Updated and synced, {count} new items",
+        "savedSyncFailed": "URL saved, but fetching failed: {error}"
       }
     },
     "actions": {

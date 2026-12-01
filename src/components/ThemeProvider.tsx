@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { ThemeSettings, DEFAULT_READING_SETTINGS } from "@/types/reader";
-import { generateThemeColors } from "@/lib/color-utils";
+import { getPalette } from "@/lib/themes/palettes";
+import { deriveThemeVars, ThemeOverrides } from "@/lib/themes/derive";
 
 interface ThemeContextType {
   settings: ThemeSettings;
@@ -65,28 +66,31 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     if (!mounted) return;
 
     const root = document.documentElement;
-    const themeColors = generateThemeColors(settings.backgroundColor, settings.textColor);
+    const palette = getPalette(settings.themeId);
 
-    root.style.setProperty('--theme-background', themeColors.background);
-    root.style.setProperty('--theme-surface', themeColors.surface);
-    root.style.setProperty('--theme-surface-transparent', themeColors.surfaceTransparent);
-    root.style.setProperty('--theme-hover', themeColors.hover);
-    root.style.setProperty('--theme-input', themeColors.input);
-    root.style.setProperty('--theme-border', themeColors.border);
-    root.style.setProperty('--theme-border-subtle', themeColors.borderSubtle);
-    root.style.setProperty('--theme-text-primary', themeColors.textPrimary);
-    root.style.setProperty('--theme-text-secondary', themeColors.textSecondary);
-    root.style.setProperty('--theme-text-muted', themeColors.textMuted);
-    root.style.setProperty('--theme-accent', themeColors.accent);
-    root.style.setProperty('--theme-accent-hover', themeColors.accentHover);
-    root.style.setProperty('--theme-shadow', themeColors.shadow);
-    root.style.setProperty('--theme-focus-ring', themeColors.focusRing);
+    // Stored bg/text only override the palette when the two actually differ;
+    // on a fresh default they match, so no override is passed (a no-op).
+    const overrides: ThemeOverrides = {};
+    if (palette.background !== settings.backgroundColor) {
+      overrides.backgroundColor = settings.backgroundColor;
+    }
+    if (palette.foreground !== settings.textColor) {
+      overrides.textColor = settings.textColor;
+    }
 
+    const vars = deriveThemeVars(palette, overrides);
+    for (const [key, value] of Object.entries(vars)) {
+      if (key === "--theme-color-scheme") {
+        root.style.colorScheme = value;
+      } else {
+        root.style.setProperty(key, value);
+      }
+    }
+
+    root.style.setProperty('--theme-focus-ring', palette.accent);
     root.style.setProperty('--background-color', settings.backgroundColor);
     root.style.setProperty('--text-color', settings.textColor);
     root.style.setProperty('--font-family', settings.fontFamily);
-    root.style.setProperty('--font-size', `${settings.fontSize}px`);
-    root.style.setProperty('--line-height', settings.lineHeight.toString());
   }, [settings, mounted]);
 
   const updateSettings = (newSettings: ThemeSettings) => {

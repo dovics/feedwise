@@ -3,15 +3,22 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { PALETTES } from "@/lib/themes/palettes";
 
-const settingsSchema = z.object({
-  fontSize: z.number().min(12).max(32),
-  lineHeight: z.number().min(1.2).max(2.5),
-  fontFamily: z.string(),
-  fontFamilyName: z.string(),
-  backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/)
-});
+const settingsSchema = z
+  .object({
+    fontSize: z.number().min(12).max(32),
+    lineHeight: z.number().min(1.2).max(2.5),
+    fontFamily: z.string(),
+    fontFamilyName: z.string(),
+    backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    themeId: z.string().optional(),
+  })
+  .refine(
+    (s) => s.themeId === undefined || PALETTES.some((p) => p.id === s.themeId),
+    { message: "Unknown themeId" },
+  );
 
 export async function GET() {
   try {

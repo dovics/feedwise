@@ -172,6 +172,12 @@
           "required": "请输入 RSS 订阅源地址",
           "invalidUrl": "URL 必须以 http:// 或 https:// 开头"
         }
+      },
+      "edit": {
+        "urlLabel": "订阅地址",
+        "urlRequired": "请输入订阅地址",
+        "savedSynced": "已更新并同步，新增 {count} 篇文章",
+        "savedSyncFailed": "地址已保存，但暂时无法抓取：{error}"
       }
     },
     "actions": {

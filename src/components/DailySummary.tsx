@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import ReactMarkdown from "react-markdown";
+import { useThemeSettings } from "@/components/ThemeProvider";
 
 interface DailySummaryData {
   id: string;
@@ -81,6 +82,7 @@ function renderTextWithLinks(text: string, articleMap: { [key: number]: string }
 
 export function DailySummary({ summary, loading, error, onRefresh, onRegenerate, streamingContent, isStreaming }: DailySummaryProps) {
   const tSummary = useTranslations('summary');
+  const { settings } = useThemeSettings();
   const [expanded, setExpanded] = useState(true);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +126,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
 
   return (
     <div className="bg-theme-surface backdrop-blur-sm rounded-lg shadow-theme border border-theme mb-6 overflow-hidden">
-      <div className="px-6 py-4 border-b border-theme-subtle">
+      <div className="px-4 py-3 border-b border-theme-subtle">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex items-center justify-center w-10 h-10 bg-accent/20 rounded-lg">
@@ -213,9 +215,9 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
       {expanded && (
         <div className="px-6 py-4" ref={contentRef}>
           {needsRegeneration && (
-            <div className="flex items-start gap-3 py-3 mb-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-md">
+            <div className="flex items-start gap-3 py-3 mb-4 bg-warning-bg border border-warning rounded-md">
               <svg
-                className="w-6 h-6 text-amber-500 dark:text-amber-400 flex-shrink-0 mt-0.5"
+                className="w-6 h-6 text-warning flex-shrink-0 mt-0.5"
                 fill="currentColor"
                 viewBox="0 0 20 20"
               >
@@ -226,19 +228,19 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 />
               </svg>
               <div className="flex-1">
-                <p className="text-amber-900 dark:text-amber-300 font-medium mb-1">
+                <p className="text-warning font-medium mb-1">
                   文章引用功能已升级
                 </p>
-                <p className="text-amber-800 dark:text-amber-400 text-sm">
+                <p className="text-warning text-sm">
                   此摘要包含文章引用，但缺少链接数据。请点击右上角"重新生成"按钮以启用可点击的文章链接。
                 </p>
               </div>
             </div>
           )}
           {error && (
-            <div className="flex items-start gap-3 py-4 mb-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
+            <div className="flex items-start gap-3 py-4 mb-4 bg-danger-bg border border-danger rounded-md">
               <svg
-                className="w-6 h-6 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5"
+                className="w-6 h-6 text-danger flex-shrink-0 mt-0.5"
                 fill="currentColor"
                 viewBox="0 0 20 20"
               >
@@ -249,10 +251,10 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 />
               </svg>
               <div className="flex-1">
-                <p className="text-red-900 dark:text-red-300 font-medium mb-1">
+                <p className="text-danger font-medium mb-1">
                   {tSummary('generationError')}
                 </p>
-                <p className="text-red-800 dark:text-red-400 text-sm">{error}</p>
+                <p className="text-danger text-sm">{error}</p>
               </div>
             </div>
           )}
@@ -283,7 +285,11 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
               </div>
             </div>
           ) : (streamingContent || summary) ? (
-            <div className="prose prose-blue dark:prose-invert max-w-none">
+            <div
+              data-summary-body
+              className="max-w-none"
+              style={{ fontFamily: settings.fontFamily }}
+            >
               <ReactMarkdown
                 components={{
                   h2: ({ node, ...props }) => (

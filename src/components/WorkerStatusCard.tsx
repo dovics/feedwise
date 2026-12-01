@@ -105,13 +105,13 @@ export function WorkerStatusCard({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
             running
-              ? "bg-green-600 text-white"
-              : "bg-red-600 text-white"
+              ? "bg-success-fill text-on-success"
+              : "bg-danger-fill text-on-danger"
           }`}
         >
           <span
             className={`h-2 w-2 rounded-full ${
-              running ? "bg-green-200" : "bg-red-200"
+              running ? "bg-on-success" : "bg-on-danger"
             }`}
             aria-hidden="true"
           />

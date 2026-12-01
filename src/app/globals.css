@@ -1,5 +1,106 @@
 @import "tailwindcss";
 
+@theme {
+  --color-theme-primary: var(--theme-text-primary);
+  --color-theme-secondary: var(--theme-text-secondary);
+  --color-theme-muted: var(--theme-text-muted);
+  --color-theme-text: var(--theme-text-primary);
+  --color-theme-text-secondary: var(--theme-text-secondary);
+  --color-theme-text-muted: var(--theme-text-muted);
+
+  --color-theme: var(--theme-border);
+  --color-theme-border-subtle: var(--theme-border-subtle);
+  --color-theme-subtle: var(--theme-border-subtle);
+
+  --color-theme-background: var(--theme-background);
+  --color-theme-surface: var(--theme-surface);
+  --color-theme-surface-transparent: var(--theme-surface-transparent);
+  --color-theme-hover: var(--theme-hover);
+  --color-theme-input: var(--theme-input);
+
+  --color-accent: var(--theme-accent);
+  --color-accent-hover: var(--theme-accent-hover);
+  --color-on-accent: var(--theme-on-accent);
+  --color-theme-button-primary: var(--theme-accent);
+  --color-theme-button-primary-hover: var(--theme-accent-hover);
+
+  --color-danger: var(--theme-danger);
+  --color-danger-bg: var(--theme-danger-bg);
+  --color-danger-border: var(--theme-danger-border);
+  --color-danger-fill: var(--theme-danger-fill);
+  --color-on-danger: var(--theme-on-danger);
+  --color-success: var(--theme-success);
+  --color-success-bg: var(--theme-success-bg);
+  --color-success-border: var(--theme-success-border);
+  --color-success-fill: var(--theme-success-fill);
+  --color-on-success: var(--theme-on-success);
+  --color-warning: var(--theme-warning);
+  --color-warning-bg: var(--theme-warning-bg);
+  --color-warning-border: var(--theme-warning-border);
+  --color-warning-fill: var(--theme-warning-fill);
+  --color-on-warning: var(--theme-on-warning);
+  --color-info: var(--theme-info);
+  --color-info-bg: var(--theme-info-bg);
+  --color-info-border: var(--theme-info-border);
+  --color-info-fill: var(--theme-info-fill);
+  --color-on-info: var(--theme-on-info);
+}
+
+/* Static so the full radius scale and font stack are emitted even when no
+   utility currently references every step (Tailwind otherwise tree-shakes them). */
+@theme static {
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --font-ui: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Gruvbox Dark fallbacks so a signed-out first paint matches the default theme. */
+:root {
+  color-scheme: dark;
+
+  --theme-background: #282828;
+  --theme-surface: #3c3836;
+  --theme-surface-transparent: rgba(60, 56, 54, 0.9);
+  --theme-hover: #4a4540;
+  --theme-input: #2e2e2e;
+  --theme-border: #504945;
+  --theme-border-subtle: #48423f;
+  --theme-text-primary: #ebdbb2;
+  --theme-text-secondary: #c0b494;
+  --theme-text-muted: #9d937b;
+  --theme-accent: #83a598;
+  --theme-accent-hover: #a6bfb5;
+  --theme-on-accent: #1a1a1a;
+  --theme-selection: rgba(131, 165, 152, 0.22);
+  --theme-shadow: transparent;
+
+  --theme-danger: #fd9083;
+  --theme-danger-bg: #593b36;
+  --theme-danger-border: #924035;
+  --theme-danger-fill: #fb4934;
+  --theme-on-danger: #1a1a1a;
+
+  --theme-success: #bfc227;
+  --theme-success-bg: #4f4c34;
+  --theme-success-border: #74732f;
+  --theme-success-fill: #b8bb26;
+  --theme-on-success: #1a1a1a;
+
+  --theme-warning: #fabd2f;
+  --theme-warning-bg: #594c35;
+  --theme-warning-border: #927433;
+  --theme-warning-fill: #fabd2f;
+  --theme-on-warning: #1a1a1a;
+
+  --theme-info: #a2bcb2;
+  --theme-info-bg: #474845;
+  --theme-info-border: #5c6962;
+  --theme-info-fill: #83a598;
+  --theme-on-info: #1a1a1a;
+}
+
 @layer base {
   html {
     @apply antialiased;
@@ -16,7 +117,7 @@
   body {
     background-color: var(--theme-background, #ffffff);
     color: var(--theme-text-primary, #000000);
-    font-family: var(--font-family, 'Inter', system-ui, -apple-system, sans-serif);
+    font-family: var(--font-ui);
     transition: background-color 0.2s ease, color 0.2s ease;
     -webkit-tap-highlight-color: transparent;
   }
@@ -68,92 +169,16 @@
 }
 
 @layer utilities {
-  .bg-theme-background {
-    background-color: var(--theme-background, #ffffff);
-  }
-
-  .bg-theme-surface {
-    background-color: var(--theme-surface, #f9fafb);
-  }
-
-  .bg-theme-surface-transparent {
-    background-color: var(--theme-surface-transparent, rgba(249, 250, 251, 0.9));
-  }
-
-  .bg-theme-input {
-    background-color: var(--theme-input, #ffffff);
-  }
-
-  .bg-theme-hover {
-    background-color: var(--theme-hover, rgba(0, 0, 0, 0.05));
-  }
-
-  .text-theme-primary {
-    color: var(--theme-text-primary, #000000);
-  }
-
-  .text-theme-secondary {
-    color: var(--theme-text-secondary, rgba(0, 0, 0, 0.7));
-  }
-
-  .text-theme-muted {
-    color: var(--theme-text-muted, rgba(0, 0, 0, 0.5));
-  }
-
-  .text-theme-text {
-    color: var(--theme-text-primary, #000000);
-  }
-
-  .text-theme-text-secondary {
-    color: var(--theme-text-secondary, rgba(0, 0, 0, 0.7));
-  }
-
   ::placeholder {
     color: var(--theme-text-muted, rgba(0, 0, 0, 0.5));
   }
 
-  .border-theme {
-    border-color: var(--theme-border, #e5e7eb);
-  }
-
-  .border-theme-subtle {
-    border-color: var(--theme-border-subtle, #f3f4f6);
-  }
-
   .shadow-theme {
-    box-shadow: 0 1px 3px var(--theme-shadow, rgba(0, 0, 0, 0.1));
+    box-shadow: none;
   }
 
   .shadow-theme-md {
-    box-shadow: 0 4px 6px -1px var(--theme-shadow, rgba(0, 0, 0, 0.1)), 0 2px 4px -1px var(--theme-shadow, rgba(0, 0, 0, 0.06));
-  }
-
-  .text-accent {
-    color: var(--theme-accent, #2563EB);
-  }
-
-  .bg-accent {
-    background-color: var(--theme-accent, #2563EB);
-  }
-
-  .border-accent {
-    border-color: var(--theme-accent, #2563EB);
-  }
-
-  .bg-theme-button-primary {
-    background-color: var(--theme-accent, #2563EB);
-  }
-
-  .bg-theme-button-primary-hover {
-    background-color: var(--theme-accent-hover, #1D4ED8);
-  }
-
-  .text-theme-button-primary {
-    color: var(--theme-accent, #2563EB);
-  }
-
-  .border-theme-button-primary {
-    border-color: var(--theme-accent, #2563EB);
+    box-shadow: none;
   }
 }
 
