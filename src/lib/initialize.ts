@@ -55,6 +55,16 @@ const DEFAULT_SYSTEM_CONFIGS: SystemConfigItem[] = [
     description: "是否启用向量嵌入"
   },
   {
+    key: "EMBEDDING_BASE_URL",
+    value: process.env.EMBEDDING_BASE_URL || "",
+    description: "向量嵌入 API 基础 URL（留空则使用 OPENAI_BASE_URL）"
+  },
+  {
+    key: "EMBEDDING_API_KEY",
+    value: process.env.EMBEDDING_API_KEY || "",
+    description: "向量嵌入 API 密钥（留空则使用 OPENAI_API_KEY）"
+  },
+  {
     key: "EMBEDDING_MODEL",
     value: process.env.EMBEDDING_MODEL || "text-embedding-3-small",
     description: "向量嵌入模型名称"

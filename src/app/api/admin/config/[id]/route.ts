@@ -2,11 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { resetSyncConfigCache } from "@/lib/sync/config";
+import { resetSkippedEmbeddings } from "@/lib/sync/embedding-recovery";
 import { z } from "zod";
 
 const updateConfigSchema = z.object({
   value: z.string()
 });
+
+/**
+ * Keys whose change can make previously `SKIPPED` embeddings valid again: a
+ * new endpoint, key or model means the 4xx that skipped them may no longer
+ * apply, so those rows are re-queued.
+ */
+const EMBEDDING_CONNECTION_KEYS = new Set([
+  "EMBEDDING_BASE_URL",
+  "EMBEDDING_API_KEY",
+  "EMBEDDING_MODEL",
+]);
 
 export async function PATCH(
   req: NextRequest,
@@ -27,6 +40,11 @@ export async function PATCH(
     const body = await req.json();
     const { value } = updateConfigSchema.parse(body);
 
+    const previous = await prisma.systemConfig.findUnique({
+      where: { key: id },
+      select: { value: true },
+    });
+
     const updatedConfig = await prisma.systemConfig.upsert({
       where: { key: id },
       update: { value, updatedAt: new Date() },
@@ -36,6 +54,17 @@ export async function PATCH(
         description: getDescriptionForKey(id)
       }
     });
+
+    // Make the new value visible to `getSyncConfig()` (60s cache) right away,
+    // so the next worker cycle and the scoring endpoints use it.
+    resetSyncConfigCache();
+
+    // A changed embedding connection can unblock rows that were skipped by an
+    // unsupported endpoint; re-queue them so the fix takes effect without a
+    // manual step. An unchanged value must not disturb the queue.
+    if (EMBEDDING_CONNECTION_KEYS.has(id) && previous?.value !== value) {
+      await resetSkippedEmbeddings();
+    }
 
     return NextResponse.json({ config: updatedConfig });
   } catch (error) {
@@ -65,6 +94,8 @@ function getDescriptionForKey(key: string): string | null {
     "SYNC_CONCURRENCY": "同步任务并发数",
     "SYNC_BATCH_SIZE": "同步批处理大小",
     "EMBEDDING_ENABLED": "是否启用向量嵌入",
+    "EMBEDDING_BASE_URL": "向量嵌入 API 基础 URL（留空则使用 OPENAI_BASE_URL）",
+    "EMBEDDING_API_KEY": "向量嵌入 API 密钥（留空则使用 OPENAI_API_KEY）",
     "EMBEDDING_MODEL": "向量嵌入模型名称",
     "AI_SCORING_ENABLED": "是否启用 AI 打分",
     "AI_SCORE_MODEL": "AI 打分模型名称（留空则使用 OPENAI_MODEL）",

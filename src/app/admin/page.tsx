@@ -175,6 +175,18 @@ export default function AdminPanel() {
             description: "是否启用向量嵌入"
           },
           {
+            id: "EMBEDDING_BASE_URL",
+            key: "EMBEDDING_BASE_URL",
+            value: "",
+            description: "向量嵌入 API 基础 URL（留空则使用 OPENAI_BASE_URL）"
+          },
+          {
+            id: "EMBEDDING_API_KEY",
+            key: "EMBEDDING_API_KEY",
+            value: "",
+            description: "向量嵌入 API 密钥（留空则使用 OPENAI_API_KEY）"
+          },
+          {
             id: "EMBEDDING_MODEL",
             key: "EMBEDDING_MODEL",
             value: "text-embedding-3-small",
@@ -424,6 +436,15 @@ export default function AdminPanel() {
                   case "EMBEDDING_ENABLED":
                     title = "启用向量嵌入";
                     isToggle = true;
+                    break;
+                  case "EMBEDDING_BASE_URL":
+                    title = "向量嵌入 API 基础 URL";
+                    isText = true;
+                    break;
+                  case "EMBEDDING_API_KEY":
+                    title = "向量嵌入 API 密钥";
+                    isText = true;
+                    isPassword = true;
                     break;
                   case "EMBEDDING_MODEL":
                     title = "向量嵌入模型名称";

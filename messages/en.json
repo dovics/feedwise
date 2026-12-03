@@ -219,7 +219,11 @@
       "embeddingQueue": "Embedding queue",
       "aiQueue": "AI scoring queue",
       "failingFeeds": "Failing feeds",
-      "none": "None"
+      "none": "None",
+      "retrySkipped": "Retry skipped embeddings",
+      "retrySkippedHint": "Re-queue all items whose embedding was skipped",
+      "retrying": "Retrying...",
+      "retried": "Re-queued {count} items"
     }
   },
   "reader": {

@@ -1,3 +1,4 @@
+import { getEmbeddingCacheKey } from "@/lib/openai-categorizer";
 import { prisma } from "@/lib/prisma";
 import type { SyncConfig } from "@/lib/sync/config";
 import { getScoringConfig } from "./config";
@@ -124,7 +125,7 @@ export async function recomputeUserScores(
   const lookbackStart = cutoff(now, config.ratingLookbackDays);
   const windowStart = cutoff(now, config.scoreWindowDays);
 
-  const [ratings, events, items, preferenceSnapshot, aiModel] =
+  const [ratings, events, items, preferenceSnapshot, aiModel, embeddingKey] =
     await Promise.all([
     prisma.itemRating.findMany({
       where: { userId, updatedAt: { gte: lookbackStart } },
@@ -178,6 +179,9 @@ export async function recomputeUserScores(
       select: { needsRescore: true, rescoreRequestedAt: true },
     }),
     resolveAiScoreModel(config),
+    // The embedding cache key embeds the endpoint, so a row written for a
+    // different provider is not reused (it would mix vector spaces).
+    getEmbeddingCacheKey(config.embeddingModel),
   ]);
 
   // Group this user's events per item so each item's implicit signal is
@@ -227,7 +231,10 @@ export async function recomputeUserScores(
     hashList.length === 0
       ? Promise.resolve([])
       : prisma.contentEmbedding.findMany({
-          where: { hash: { in: hashList }, model: config.embeddingModel },
+          where: {
+            hash: { in: hashList },
+            model: embeddingKey ?? config.embeddingModel,
+          },
           select: { hash: true, embedding: true },
         }),
     !config.aiScoringEnabled || aiModel === "" || hashList.length === 0
