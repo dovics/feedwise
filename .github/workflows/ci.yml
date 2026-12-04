@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# next build prerenders pages that touch Prisma, so it needs a syntactically
+# valid DATABASE_URL even though no query must succeed. SKIP_DB_INIT stops the
+# app from trying to migrate/seed at import time (same recipe as the Dockerfile).
+env:
+  DATABASE_URL: postgresql://dummy:dummy@localhost:5432/dummy?schema=public
+  SKIP_DB_INIT: "true"
+
+jobs:
+  unit:
+    name: Typecheck & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # src/generated/prisma is gitignored and there is no postinstall hook,
+      # so the client must be generated before tsc or vitest can resolve it.
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: feedwise_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/feedwise_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/feedwise_test?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      # Every integration suite is gated on TEST_DATABASE_URL and silently
+      # skips without it, so a skipped run would look green while testing
+      # nothing. The JSON report lets us fail loudly on skips.
+      - name: Integration tests
+        run: npx vitest run tests/integration --reporter=default --reporter=json --outputFile=integration-report.json
+
+      - name: Assert integration tests actually ran
+        run: |
+          node -e '
+            const report = require("./integration-report.json");
+            const { numTotalTests, numPendingTests, numPassedTests, numFailedTests } = report;
+            console.log(`total=${numTotalTests} passed=${numPassedTests} failed=${numFailedTests} skipped=${numPendingTests}`);
+            if (!numTotalTests) { console.error("No integration tests were collected."); process.exit(1); }
+            if (numPendingTests) { console.error(`${numPendingTests} integration tests were skipped — DATABASE_URL is not wired up.`); process.exit(1); }
+          '
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Build
+        run: npx next build
