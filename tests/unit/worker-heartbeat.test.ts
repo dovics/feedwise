@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const upsert = vi.fn();
-const transaction = vi.fn();
+// vi.mock factories are hoisted above the const declarations, so the mocks
+// have to be created inside vi.hoisted or the factory hits a TDZ error.
+const { upsert, transaction } = vi.hoisted(() => ({
+  upsert: vi.fn(),
+  transaction: vi.fn(),
+}));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
