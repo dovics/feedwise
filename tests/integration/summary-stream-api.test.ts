@@ -39,7 +39,7 @@ async function seedUnreadItem(feedId: string) {
 /** Minimal OpenAI-compatible upstream so the route itself is exercised end to end. */
 let upstream: Server;
 let upstreamBaseURL: string;
-let upstreamMode: "401" | "ok" = "ok";
+let upstreamMode: "401" | "ok" | "mid-stream-drop" = "ok";
 
 function responsesSSE(deltas: string[]): string {
   const events: unknown[] = [
@@ -95,12 +95,41 @@ beforeAll(async () => {
       return;
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
+    if (upstreamMode === "mid-stream-drop") {
+      // Send one delta, then kill the socket so the SDK sees a transport error
+      // after the route has already committed to a 200.
+      const oneDelta = responsesSSE(["Hello"]).split("event: response.completed")[0];
+      res.write(oneDelta);
+      setTimeout(() => res.socket?.destroy(), 20);
+      return;
+    }
     res.end(responsesSSE(["Hello", " world"]));
   });
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const { port } = upstream.address() as AddressInfo;
   upstreamBaseURL = `http://127.0.0.1:${port}/v1`;
 });
+
+interface RawSSEEvent {
+  event: string;
+  data: string;
+}
+
+/** Split a raw SSE body into its named events (test-side, independent of src/lib). */
+function parseSSE(body: string): RawSSEEvent[] {
+  return body
+    .split(/\r?\n\r?\n/)
+    .filter((frame) => frame.trim())
+    .map((frame) => {
+      let event = "message";
+      const data: string[] = [];
+      for (const line of frame.split(/\r?\n/)) {
+        if (line.startsWith("event:")) event = line.slice("event:".length).trim();
+        else if (line.startsWith("data:")) data.push(line.slice("data:".length).replace(/^ /, ""));
+      }
+      return { event, data: data.join("\n") };
+    });
+}
 
 afterAll(async () => {
   await new Promise<void>((resolve) => upstream.close(() => resolve()));
@@ -174,19 +203,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/summaries/stream", ()
       expect(body.error).not.toContain("sk-super-secret-key");
     });
 
-    it("streams text with 200 and keeps X-Article-Map / X-Item-Count when the upstream succeeds", async () => {
+    it("streams named SSE events with 200 and keeps X-Article-Map / X-Item-Count when the upstream succeeds", async () => {
       upstreamMode = "ok";
       await setConfig({ baseURL: upstreamBaseURL, apiKey: "sk-super-secret-key", model: "deepseek-insightst" });
 
       const response = await POST(streamRequest());
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toContain("text/plain");
+      expect(response.headers.get("content-type")).toContain("text/event-stream");
+      expect(response.headers.get("cache-control")).toContain("no-transform");
       expect(response.headers.get("X-Item-Count")).toBe("1");
       expect(JSON.parse(response.headers.get("X-Article-Map") ?? "{}")).toEqual({
         1: "https://example.com/a",
       });
-      await expect(response.text()).resolves.toBe("Hello world");
+
+      const events = parseSSE(await response.text());
+      expect(events.map(e => e.event)).toEqual(["delta", "delta", "done"]);
+      expect(events.slice(0, 2).map(e => JSON.parse(e.data))).toEqual([
+        { text: "Hello" },
+        { text: " world" },
+      ]);
+      expect(JSON.parse(events[2].data)).toEqual({ itemCount: 1 });
+    });
+
+    it("emits an error event and no done event when the upstream drops mid-stream", async () => {
+      upstreamMode = "mid-stream-drop";
+      await setConfig({ baseURL: upstreamBaseURL, apiKey: "sk-super-secret-key", model: "deepseek-insightst" });
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const response = await POST(streamRequest());
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("text/event-stream");
+
+      const events = parseSSE(await response.text());
+      expect(events.map(e => e.event)).not.toContain("done");
+      expect(events[events.length - 1].event).toBe("error");
+      expect(JSON.parse(events[events.length - 1].data).error).toContain("摘要可能不完整");
+      // The interruption must never appear in the text the client renders.
+      expect(events.every(e => e.event !== "delta" || !JSON.parse(e.data).text.includes("STREAM_ERROR"))).toBe(true);
     });
 
     // The SDK retries connection failures with backoff (~6s total), so this one

@@ -24,18 +24,26 @@ vi.mock("@/components/ThemeProvider", () => ({
 
 import { HomePage } from "@/components/HomePage";
 
-function streamResponse(chunks: string[]) {
+function streamResponse(frames: string[], { close = true }: { close?: boolean } = {}) {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-      controller.close();
+      for (const chunk of frames) controller.enqueue(encoder.encode(chunk));
+      if (close) controller.close();
     },
   });
   return new Response(body, {
     status: 200,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Article-Map": "{}", "X-Item-Count": "1" },
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "X-Article-Map": "{}",
+      "X-Item-Count": "1",
+    },
   });
+}
+
+function sse(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
 function mockRoutes(handlers: {
@@ -98,8 +106,8 @@ describe("HomePage summary generation", () => {
   it("keeps partial content, warns about the interruption, and does not save", async () => {
     const calls = mockRoutes({
       stream: () => streamResponse([
-        "## 今日要点\n\n已生成的部分",
-        "\n\n<!--STREAM_ERROR:上游连接中断，摘要可能不完整-->",
+        sse("delta", { text: "## 今日要点\n\n已生成的部分" }),
+        sse("error", { error: "上游连接中断，摘要可能不完整" }),
       ]),
     });
     render(<HomePage />);
@@ -113,8 +121,70 @@ describe("HomePage summary generation", () => {
     expect(calls.filter(c => c.url.startsWith("/api/summaries/save"))).toHaveLength(0);
   });
 
-  it("saves clean content and clears the error", async () => {
-    const calls = mockRoutes({ stream: () => streamResponse(["## 今日要点\n\n完整内容"]) });
+  it("treats a stream that ends without done as interrupted and does not save", async () => {
+    const calls = mockRoutes({
+      stream: () => streamResponse([sse("delta", { text: "只生成了一半" })]),
+    });
+    render(<HomePage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /regenerate/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/生成中断，摘要可能不完整/)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/只生成了一半/)).toBeInTheDocument();
+    expect(calls.filter(c => c.url.startsWith("/api/summaries/save"))).toHaveLength(0);
+  });
+
+  it("renders deltas as they arrive, before the stream finishes", async () => {
+    let releaseSecond: () => void = () => {};
+    const secondArrived = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(sse("delta", { text: "第一段已经到达" })));
+        await secondArrived;
+        controller.enqueue(encoder.encode(sse("delta", { text: "，第二段" })));
+        controller.enqueue(encoder.encode(sse("done", { itemCount: 1 })));
+        controller.close();
+      },
+    });
+    const calls = mockRoutes({
+      stream: () =>
+        new Response(body, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8", "X-Article-Map": "{}", "X-Item-Count": "1" },
+        }),
+    });
+    render(<HomePage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /regenerate/i }));
+
+    // The first delta must be visible while the stream is still open.
+    await waitFor(() => {
+      expect(screen.getByText(/第一段已经到达/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/，第二段/)).toBeNull();
+
+    releaseSecond();
+    await waitFor(() => {
+      expect(calls.filter(c => c.url.startsWith("/api/summaries/save"))).toHaveLength(1);
+    });
+    // Both deltas reached the saved body, in order.
+    const saved = calls.find(c => c.url.startsWith("/api/summaries/save"))!.body as { content: string };
+    expect(saved.content).toBe("第一段已经到达，第二段");
+  });
+
+  it("saves clean content after a done event and clears the error", async () => {
+    const calls = mockRoutes({
+      stream: () => streamResponse([
+        sse("delta", { text: "## 今日要点\n\n" }),
+        sse("delta", { text: "完整内容" }),
+        sse("done", { itemCount: 1 }),
+      ]),
+    });
     render(<HomePage />);
 
     fireEvent.click(await screen.findByRole("button", { name: /regenerate/i }));

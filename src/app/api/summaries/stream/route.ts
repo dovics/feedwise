@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { getOpenAIConfig } from "@/lib/openai-categorizer";
 import { getUserSummaryLanguage } from "@/lib/summary-generator";
 import { baseURLPathWarning, validateLLMBaseURL } from "@/lib/llm-error";
-import { startSummaryTextStream } from "@/lib/summary-stream";
+import { startSummaryTextStream, type SummaryStreamEvent } from "@/lib/summary-stream";
+import { encodeSSE } from "@/lib/sse";
 import { logger } from "@/lib/logger";
 
 export const runtime = 'nodejs';
@@ -220,6 +221,7 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
       model: config.model,
       system: systemPrompt,
       prompt: userPrompt,
+      itemCount: items.length,
     });
 
     if (!started.ok) {
@@ -229,11 +231,16 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
       );
     }
 
-    // Return streaming response with metadata
-    return new Response(started.stream.pipeThrough(new TextEncoderStream()), {
+    // Serialize the event objects into SSE frames here, so the stream module
+    // stays independent of the wire format. Article metadata remains in the
+    // response headers: the client reads it before consuming the body.
+    return new Response(encodeEventStream(started.stream), {
       status: 200,
       headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no',
         'X-Article-Map': JSON.stringify(articleLinkMap),
         'X-Item-Count': items.length.toString(),
       },
@@ -245,5 +252,36 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
       JSON.stringify({ error: "Streaming error occurred" }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
+  }
+}
+
+/** Turn the event stream into an SSE byte stream, flushing one frame per event. */
+function encodeEventStream(events: ReadableStream<SummaryStreamEvent>): ReadableStream<Uint8Array> {
+  const reader = events.getReader();
+  const encoder = new TextEncoder();
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(encoder.encode(toFrame(value)));
+    },
+    cancel(reason) {
+      return reader.cancel(reason).catch(() => {});
+    },
+  });
+}
+
+function toFrame(event: SummaryStreamEvent): string {
+  switch (event.type) {
+    case "delta":
+      return encodeSSE({ event: "delta", data: { text: event.text } });
+    case "error":
+      return encodeSSE({ event: "error", data: { error: event.error } });
+    case "done":
+      return encodeSSE({ event: "done", data: { itemCount: event.itemCount } });
   }
 }
