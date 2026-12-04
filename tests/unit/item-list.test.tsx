@@ -33,4 +33,25 @@ describe("ItemList", () => {
     );
     expect(container.querySelector("[data-unread-marker]")).toBeNull();
   });
+
+  it("keeps the marker inline with the clamped title inside one flex row", () => {
+    const { container } = render(
+      <ItemList items={[item]} selectedFeedId={null} feeds={[]} onItemClick={() => {}} onMarkAsRead={() => {}} />,
+    );
+    const marker = container.querySelector("[data-unread-marker]") as HTMLElement;
+    const title = marker.parentElement?.querySelector(".line-clamp-2") as HTMLElement;
+    const anchor = marker.parentElement as HTMLElement;
+
+    // Marker and title must share the same flex container: an inline marker next
+    // to a `display: -webkit-box` title would be forced onto its own line.
+    expect(title.parentElement).toBe(anchor);
+    expect(anchor.tagName).toBe("A");
+    expect(anchor.classList.contains("flex")).toBe(true);
+    expect(anchor.classList.contains("items-baseline")).toBe(true);
+
+    // Marker must not shrink; title must be allowed to shrink and clamp.
+    expect(marker.classList.contains("shrink-0")).toBe(true);
+    expect(title.classList.contains("min-w-0")).toBe(true);
+    expect(title.classList.contains("flex-1")).toBe(true);
+  });
 });

@@ -66,7 +66,7 @@ export function ItemList({
                     onMarkAsRead(item.id, "open");
                   }
                 }}
-                className={`text-lg font-semibold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded ${
+                className={`flex items-baseline gap-1.5 text-lg font-semibold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded ${
                   item.read
                     ? "text-theme-primary"
                     : "text-accent"
@@ -74,11 +74,11 @@ export function ItemList({
                 aria-label={`Read ${item.title}${item.read ? " (already read)" : ""}`}
               >
                 {!item.read && (
-                  <span data-unread-marker aria-hidden="true" className="text-accent mr-1.5">
+                  <span data-unread-marker aria-hidden="true" className="text-accent shrink-0">
                     ›
                   </span>
                 )}
-                <span className="line-clamp-2">{item.title}</span>
+                <span className="line-clamp-2 min-w-0 flex-1">{item.title}</span>
               </a>
               <div className="flex items-center gap-2 flex-shrink-0">
                 <a
