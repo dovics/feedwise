@@ -1,11 +1,12 @@
-import { streamText } from 'ai';
-import { createOpenAI } from '@ai-sdk/openai';
 import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getOpenAIConfig } from "@/lib/openai-categorizer";
 import { getUserSummaryLanguage } from "@/lib/summary-generator";
+import { baseURLPathWarning, validateLLMBaseURL } from "@/lib/llm-error";
+import { startSummaryTextStream } from "@/lib/summary-stream";
+import { logger } from "@/lib/logger";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,22 @@ export async function POST(req: NextRequest) {
         JSON.stringify({ error: "未配置 OpenAI API，请在管理员设置中配置" }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
+    }
+
+    // Validate the configured endpoint before calling the upstream: an invalid
+    // URL (e.g. a typo'd port) must not turn into a silent empty 200.
+    const baseURLCheck = validateLLMBaseURL(config.baseURL);
+    if (!baseURLCheck.ok) {
+      logger.warn("Invalid OPENAI_BASE_URL", { baseURL: config.baseURL });
+      return new Response(
+        JSON.stringify({ error: baseURLCheck.message }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const pathWarning = baseURLPathWarning(config.baseURL);
+    if (pathWarning) {
+      logger.warn(pathWarning, { baseURL: config.baseURL });
     }
 
     // Get user's language preference
@@ -195,31 +212,35 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
     console.log('[Stream Summary] Data processing took:', Date.now() - processStart, 'ms');
     console.log('[Stream Summary] Total time before streamText:', Date.now() - startTime, 'ms');
 
-    // Create OpenAI client
-    const openai = createOpenAI({
+    // Start the upstream stream and wait for its first token before committing
+    // to a 200: upstream failures then surface as 502/504 with a readable body.
+    const started = await startSummaryTextStream({
       baseURL: config.baseURL,
       apiKey: config.apiKey,
-    });
-
-    // Use AI SDK's streamText
-    const result = streamText({
-      model: openai(config.model),
+      model: config.model,
       system: systemPrompt,
       prompt: userPrompt,
-      temperature: 0.5,
-      maxOutputTokens: 1000,
     });
 
+    if (!started.ok) {
+      return new Response(
+        JSON.stringify({ error: started.error }),
+        { status: started.status, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Return streaming response with metadata
-    return result.toTextStreamResponse({
+    return new Response(started.stream.pipeThrough(new TextEncoderStream()), {
+      status: 200,
       headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
         'X-Article-Map': JSON.stringify(articleLinkMap),
         'X-Item-Count': items.length.toString(),
       },
     });
 
   } catch (error) {
-    console.error("Streaming error:", error);
+    logger.error("Streaming error", error as Error);
     return new Response(
       JSON.stringify({ error: "Streaming error occurred" }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
