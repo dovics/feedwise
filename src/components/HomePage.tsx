@@ -13,6 +13,7 @@ import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
 import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
+import { finalizeStream, readSummaryError } from "@/lib/client/summary-client";
 import { Item } from "@/types/item";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -286,7 +287,14 @@ export function HomePage() {
       });
 
       if (!response.ok) {
-        throw new Error('Stream request failed');
+        // The route now returns a readable `{ error }` body for 400/502/504;
+        // show it instead of a generic "network error".
+        const message = await readSummaryError(response, t('summary.networkError') || "网络错误，请稍后重试");
+        setSummaryError(message);
+        setIsStreaming(false);
+        setStreamingContent('');
+        setSummaryLoading(false);
+        return;
       }
 
       // Get metadata from headers
@@ -312,16 +320,41 @@ export function HomePage() {
         fullContent += chunk;
         setStreamingContent(fullContent);
       }
+      fullContent += decoder.decode();
+
+      // An interrupted stream carries an in-band marker: keep what was
+      // generated, tell the user it is partial, and do not persist it.
+      const finalized = finalizeStream(fullContent);
+      setStreamingContent(finalized.content);
+
+      if (!finalized.shouldSave) {
+        setSummaryError(
+          finalized.empty
+            ? t('summary.generationError') || "上游没有返回任何内容"
+            : finalized.error || t('summary.streamInterrupted') || "生成中断，摘要可能不完整"
+        );
+        setIsStreaming(false);
+        setSummaryLoading(false);
+        return;
+      }
 
       // Save to database after streaming is complete
       const saveRes = await fetch("/api/summaries/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ force, content: fullContent, itemCount, articleMap })
+        body: JSON.stringify({ force, content: finalized.content, itemCount, articleMap })
       });
-      const saveData = await saveRes.json();
-      if (saveData.summary) {
-        setSummary(saveData.summary);
+      if (!saveRes.ok) {
+        const saveData = await saveRes.json().catch(() => ({} as { error?: string }));
+        setSummaryError(
+          saveData.error || t('summary.saveFailed') || "摘要已生成但保存失败，请重试"
+        );
+      } else {
+        const saveData = await saveRes.json();
+        if (saveData.summary) {
+          setSummary(saveData.summary);
+          setSummaryError(null);
+        }
       }
       setIsStreaming(false);
       setStreamingContent('');
@@ -329,12 +362,12 @@ export function HomePage() {
 
     } catch (error) {
       console.error("Failed to stream summary:", error);
-      setSummaryError("网络错误，请稍后重试");
+      setSummaryError(t('summary.networkError') || "网络错误，请稍后重试");
       setIsStreaming(false);
       setStreamingContent('');
       setSummaryLoading(false);
     }
-  }, []);
+  }, [t]);
 
   // Initialization
   useEffect(() => {

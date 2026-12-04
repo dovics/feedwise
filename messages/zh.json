@@ -257,6 +257,9 @@
     "noSummary": "今日摘要尚未生成",
     "itemCount": "{count} 篇文章",
     "lastUpdated": "最后更新: {time}",
+    "networkError": "网络错误，请稍后重试",
+    "streamInterrupted": "生成中断，摘要可能不完整",
+    "saveFailed": "摘要已生成但保存失败，请重试",
     "language": "摘要语言",
     "languageZh": "中文",
     "languageEn": "English"

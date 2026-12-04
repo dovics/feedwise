@@ -257,6 +257,9 @@
     "noSummary": "Summary not yet generated",
     "itemCount": "{count} articles",
     "lastUpdated": "Last updated: {time}",
+    "networkError": "Network error. Please try again.",
+    "streamInterrupted": "Generation was interrupted; the summary may be incomplete",
+    "saveFailed": "The summary was generated but could not be saved. Please try again.",
     "language": "Summary Language",
     "languageZh": "中文",
     "languageEn": "English"
