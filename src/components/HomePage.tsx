@@ -13,7 +13,13 @@ import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
 import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
-import { finalizeStream, readSummaryError } from "@/lib/client/summary-client";
+import { createSSEParser } from "@/lib/client/sse-parser";
+import {
+  createStreamState,
+  finalizeStream,
+  readSummaryError,
+  reduceStreamEvent,
+} from "@/lib/client/summary-client";
 import { Item } from "@/types/item";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -303,10 +309,13 @@ export function HomePage() {
       const articleMap = articleMapHeader ? JSON.parse(articleMapHeader) : {};
       const itemCount = itemCountHeader ? parseInt(itemCountHeader) : 0;
 
-      // Read the stream
+      // Read the SSE stream, folding each named event into the stream state.
+      // The parser buffers partial frames, so an event split across network
+      // chunks is never misread.
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
-      let fullContent = '';
+      const parser = createSSEParser();
+      let streamState = createStreamState();
 
       if (!reader) {
         throw new Error('No reader available');
@@ -316,15 +325,19 @@ export function HomePage() {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        fullContent += chunk;
-        setStreamingContent(fullContent);
+        for (const event of parser.push(decoder.decode(value, { stream: true }))) {
+          streamState = reduceStreamEvent(streamState, event);
+          setStreamingContent(streamState.content);
+        }
       }
-      fullContent += decoder.decode();
+      // Flush any multi-byte UTF-8 sequence left in the decoder.
+      for (const event of parser.push(decoder.decode())) {
+        streamState = reduceStreamEvent(streamState, event);
+      }
 
-      // An interrupted stream carries an in-band marker: keep what was
-      // generated, tell the user it is partial, and do not persist it.
-      const finalized = finalizeStream(fullContent);
+      // A stream that never sent `done` or `error` was cut off mid-flight:
+      // finalizeStream reports it as interrupted, so it is not saved.
+      const finalized = finalizeStream(streamState);
       setStreamingContent(finalized.content);
 
       if (!finalized.shouldSave) {

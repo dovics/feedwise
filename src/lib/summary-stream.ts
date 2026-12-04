@@ -2,9 +2,18 @@ import { streamText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { describeLLMError, formatEndpoint } from "@/lib/llm-error";
 import { logger } from "@/lib/logger";
-import { formatStreamErrorMarker } from "@/lib/stream-marker";
 
 export const DEFAULT_FIRST_CHUNK_TIMEOUT_MS = 30_000;
+
+/**
+ * One event on the summary stream. Serializing these to SSE frames is the
+ * route's job (`encodeSSE`), which keeps the interruption-detection logic here
+ * independent of the wire format.
+ */
+export type SummaryStreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "error"; error: string }
+  | { type: "done"; itemCount: number };
 
 export interface SummaryStreamRequest {
   baseURL: string;
@@ -12,6 +21,8 @@ export interface SummaryStreamRequest {
   model: string;
   system: string;
   prompt: string;
+  /** Number of items the summary covers, reported on the `done` event. */
+  itemCount?: number;
   /** How long to wait for the first text delta before giving up. */
   firstChunkTimeoutMs?: number;
   /** Injectable fetch, used by tests and by callers that need a custom transport. */
@@ -19,7 +30,7 @@ export interface SummaryStreamRequest {
 }
 
 export type SummaryStreamResult =
-  | { ok: true; stream: ReadableStream<string> }
+  | { ok: true; stream: ReadableStream<SummaryStreamEvent> }
   | { ok: false; status: 502 | 504; error: string };
 
 /**
@@ -28,12 +39,13 @@ export type SummaryStreamResult =
  * (502/504) instead of the AI SDK's default "HTTP 200 with an empty body".
  *
  * Errors that happen after the first chunk are logged and surfaced to the
- * client as an in-band marker at the end of the stream.
+ * client as a terminal `error` event; the stream then closes without `done`.
  */
 export async function startSummaryTextStream(
   request: SummaryStreamRequest,
 ): Promise<SummaryStreamResult> {
   const { baseURL, apiKey, model, system, prompt } = request;
+  const itemCount = request.itemCount ?? 0;
   const timeoutMs = request.firstChunkTimeoutMs ?? DEFAULT_FIRST_CHUNK_TIMEOUT_MS;
   const endpoint = formatEndpoint(baseURL);
   const config = { baseURL, apiKey, model };
@@ -96,10 +108,10 @@ export async function startSummaryTextStream(
     };
   }
 
-  const stream = new ReadableStream<string>({
+  const stream = new ReadableStream<SummaryStreamEvent>({
     async start(controller) {
       try {
-        controller.enqueue(first.text);
+        controller.enqueue({ type: "delta", text: first.text });
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -108,19 +120,22 @@ export async function startSummaryTextStream(
             streamError ??= part.error;
             continue;
           }
-          if (part.type === "text-delta" && part.text) controller.enqueue(part.text);
+          if (part.type === "text-delta" && part.text) {
+            controller.enqueue({ type: "delta", text: part.text });
+          }
         }
-        if (streamError) controller.enqueue(formatStreamErrorMarker(INTERRUPTED_REASON));
+        if (streamError) controller.enqueue({ type: "error", error: INTERRUPTED_REASON });
+        else controller.enqueue({ type: "done", itemCount });
         controller.close();
       } catch (error) {
         // The transport died after the response was committed to the browser:
-        // keep the text produced so far and mark the tail.
+        // keep the text produced so far and end with an error event.
         streamError ??= error;
         logger.error("Summary stream aborted after first chunk", new Error(describeLLMError(error, config)), {
           endpoint,
           model,
         });
-        controller.enqueue(formatStreamErrorMarker(INTERRUPTED_REASON));
+        controller.enqueue({ type: "error", error: INTERRUPTED_REASON });
         controller.close();
       }
     },

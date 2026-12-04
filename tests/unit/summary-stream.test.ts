@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startSummaryTextStream } from "@/lib/summary-stream";
+import { startSummaryTextStream, type SummaryStreamEvent } from "@/lib/summary-stream";
 
 const BASE_URL = "http://100.80.80.96:30001/v1";
 const API_KEY = "sk-super-secret-key";
@@ -65,15 +65,22 @@ function request(overrides: Partial<Parameters<typeof startSummaryTextStream>[0]
   };
 }
 
-async function drain(stream: ReadableStream<string>): Promise<string> {
+async function drain(stream: ReadableStream<SummaryStreamEvent>): Promise<SummaryStreamEvent[]> {
   const reader = stream.getReader();
-  let text = "";
+  const events: SummaryStreamEvent[] = [];
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    text += value;
+    events.push(value);
   }
-  return text;
+  return events;
+}
+
+function textOf(events: SummaryStreamEvent[]): string {
+  return events
+    .filter((e): e is Extract<SummaryStreamEvent, { type: "delta" }> => e.type === "delta")
+    .map(e => e.text)
+    .join("");
 }
 
 afterEach(() => {
@@ -99,7 +106,7 @@ describe("startSummaryTextStream", () => {
     expect(result.error).not.toContain(API_KEY);
   });
 
-  it("streams the full text when the upstream succeeds", async () => {
+  it("streams deltas followed by one done event when the upstream succeeds", async () => {
     const fetchImpl = async () =>
       new Response(responsesSSE(["Hello", " world"]), { status: 200, headers: sseHeaders });
 
@@ -107,7 +114,24 @@ describe("startSummaryTextStream", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    await expect(drain(result.stream)).resolves.toBe("Hello world");
+    const events = await drain(result.stream);
+
+    expect(textOf(events)).toBe("Hello world");
+    expect(events.filter(e => e.type === "delta")).toHaveLength(2);
+    expect(events[events.length - 1]).toEqual({ type: "done", itemCount: 0 });
+  });
+
+  it("reports the caller's item count on the done event", async () => {
+    const fetchImpl = async () =>
+      new Response(responsesSSE(["Hello"]), { status: 200, headers: sseHeaders });
+
+    const result = await startSummaryTextStream(request({ fetch: fetchImpl, itemCount: 8 }));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const events = await drain(result.stream);
+
+    expect(events[events.length - 1]).toEqual({ type: "done", itemCount: 8 });
   });
 
   it("returns 504 when the upstream sends nothing before the timeout", async () => {
@@ -126,7 +150,7 @@ describe("startSummaryTextStream", () => {
     expect(result.error).toContain("http://100.80.80.96:30001");
   });
 
-  it("appends an error marker when the connection dies mid-stream", async () => {
+  it("emits an error event and no done event when the connection dies mid-stream", async () => {
     const fetchImpl = async () => {
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({
@@ -154,9 +178,15 @@ describe("startSummaryTextStream", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const text = await drain(result.stream);
-    expect(text).toContain("Hello");
-    expect(text).toContain("<!--STREAM_ERROR:");
-    expect(text).toContain("摘要可能不完整");
+    const events = await drain(result.stream);
+
+    expect(textOf(events)).toBe("Hello");
+    expect(events[events.length - 1]).toEqual({
+      type: "error",
+      error: "上游连接中断，摘要可能不完整",
+    });
+    expect(events.some(e => e.type === "done")).toBe(false);
+    // The interruption must never leak into the text as a control marker.
+    expect(textOf(events)).not.toContain("STREAM_ERROR");
   });
 });
