@@ -4,8 +4,9 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSyncConfig } from "@/lib/sync/config";
 import { getAiUsageSummary } from "@/lib/usage/summary";
+import { WORKER_HEARTBEAT_KEY } from "@/lib/worker-health";
 
-const HEARTBEAT_KEY = "WORKER_HEARTBEAT";
+const HEARTBEAT_KEY = WORKER_HEARTBEAT_KEY;
 const STATS_KEY = "WORKER_STATS";
 /** Maximum number of failing feeds returned to the admin card. */
 const MAX_FAILING_FEEDS = 20;

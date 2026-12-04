@@ -104,6 +104,13 @@
         "title": "Title",
         "description": "Description"
       }
+    },
+    "workerAlert": {
+      "stoppedMinutes": "Background sync stopped {count} min ago; articles may be out of date",
+      "stoppedHours": "Background sync stopped {count} h ago; articles may be out of date",
+      "neverRan": "Background sync has not run yet; articles may be out of date",
+      "openAdmin": "View status",
+      "dismiss": "Dismiss"
     }
   },
   "recommended": {

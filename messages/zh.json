@@ -104,6 +104,13 @@
         "title": "标题",
         "description": "摘要"
       }
+    },
+    "workerAlert": {
+      "stoppedMinutes": "后台同步已停止 {count} 分钟，文章可能不是最新的",
+      "stoppedHours": "后台同步已停止 {count} 小时，文章可能不是最新的",
+      "neverRan": "后台同步尚未运行过，文章可能不是最新的",
+      "openAdmin": "查看状态",
+      "dismiss": "关闭提示"
     }
   },
   "recommended": {

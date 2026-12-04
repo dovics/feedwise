@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { UserMenu } from "@/components/UserMenu";
 import { DailySummary } from "@/components/DailySummary";
 import { Sidebar } from "@/components/Sidebar";
+import { WorkerStatusBanner } from "@/components/WorkerStatusBanner";
 import { FilterTabs } from "@/components/FilterTabs";
 import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
@@ -501,6 +502,8 @@ export function HomePage() {
           <UserMenu />
         </div>
       </nav>
+
+      <WorkerStatusBanner />
 
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (

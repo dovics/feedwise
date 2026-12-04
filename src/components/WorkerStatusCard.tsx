@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-
-/** Fallback when the API does not report `SYNC_INTERVAL_MINUTES`. */
-const DEFAULT_INTERVAL_MINUTES = 10;
+import {
+  DEFAULT_WORKER_INTERVAL_MINUTES,
+  evaluateWorkerHealth,
+} from "@/lib/worker-health";
 
 export interface WorkerStatusFeed {
   id: string;
@@ -45,17 +46,14 @@ function isWorkerRunning(
   now: Date,
   intervalMinutes: number,
 ): boolean {
-  if (heartbeat === null) {
-    return false;
-  }
-
-  const heartbeatAt = new Date(heartbeat).getTime();
-  if (Number.isNaN(heartbeatAt)) {
-    return false;
-  }
-
-  const maxAgeMs = 2 * intervalMinutes * 60_000;
-  return now.getTime() - heartbeatAt <= maxAgeMs;
+  // The admin card always reports liveness; `WORKER_ENABLED` only governs
+  // whether the home-page banner warns, so pass `workerEnabled: true` here.
+  return !evaluateWorkerHealth({
+    heartbeat,
+    intervalMinutes,
+    workerEnabled: true,
+    now,
+  }).stale;
 }
 
 function formatStats(stats: unknown): string {
@@ -105,7 +103,7 @@ function QueueCounts({
  */
 export function WorkerStatusCard({
   data,
-  intervalMinutes = data.intervalMinutes ?? DEFAULT_INTERVAL_MINUTES,
+  intervalMinutes = data.intervalMinutes ?? DEFAULT_WORKER_INTERVAL_MINUTES,
 }: WorkerStatusCardProps) {
   const t = useTranslations("admin");
   const now = data.now ?? new Date();
