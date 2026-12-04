@@ -71,6 +71,33 @@ Deployments with `WORKER_ENABLED=false` (Vercel, manual-refresh only) have no
 worker and never show the banner. If the worker cannot write its heartbeat, it
 logs `[worker] failed to write heartbeat` to `docker compose logs`.
 
+### Health check
+
+`GET /api/healthz` is an unauthenticated liveness probe for compose, a reverse
+proxy or an uptime monitor:
+
+```json
+{"status":"ok","db":"ok","worker":"ok","heartbeatAt":"2026-12-04T14:50:11.600Z"}
+```
+
+- `200` when the database answers. A stale or missing heartbeat reports
+  `status: "degraded"` and `worker: "stale"` but stays `200`: the app is still
+  serving, only background syncing has stopped.
+- `503` when the database is unreachable.
+- `worker` is `disabled` on deployments without a worker.
+- The body carries no configuration values, and failures expose the error type
+  only (`"error": "PrismaClientInitializationError"`), never the message.
+
+`docker-compose.yml` wires this into a container healthcheck (`wget` every 60 s,
+120 s grace on start), so an unreachable database shows as `unhealthy` in
+`docker inspect`. Only port 3000 is published; the embedded PostgreSQL is not
+reachable from the host — use `docker exec <container> psql ...` when you need a
+shell, or add a port mapping in a local override file.
+
+The standalone server listens on `$HOSTNAME`; compose pins `HOSTNAME=0.0.0.0`
+because Docker otherwise sets it to the container ID and the healthcheck's
+`127.0.0.1` probe is refused.
+
 
 ## 📄 License
 

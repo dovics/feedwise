@@ -3,10 +3,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: feedwise-app
+    container_name: feedwise
     ports:
+      # Only the web UI is published. The embedded PostgreSQL stays inside the
+      # container network: exposing 5432 on the host would put the database on
+      # every interface with the default credentials. For a direct psql
+      # session use `docker exec feedwise psql ...`, or add the mapping in a
+      # local override file for a one-off debug.
       - "3000:3000"
-      - "5432:5432"
     environment:
       # Database configuration
       # If DATABASE_URL is not set, embedded PostgreSQL will be started automatically
@@ -20,9 +24,24 @@ services:
       # NextAuth configuration
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: change-this-to-a-random-string-in-production
+      # The Next.js standalone server listens on $HOSTNAME. Docker sets that to
+      # the container ID, which binds the container's bridge IP only — the
+      # healthcheck's 127.0.0.1 probe would get ECONNREFUSED. Pin it to all
+      # interfaces.
+      HOSTNAME: "0.0.0.0"
     volumes:
       # PostgreSQL data (only needed if DATABASE_URL is not set)
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # The image is node:20-alpine, so busybox wget is available. A 503 from
+      # /api/healthz means the database is unreachable and marks the container
+      # unhealthy, which lets an orchestrator (or `docker compose up --wait`)
+      # act on it.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/healthz"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
     restart: unless-stopped
 
 # Example configuration for external PostgreSQL database
