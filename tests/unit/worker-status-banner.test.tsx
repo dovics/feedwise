@@ -150,4 +150,25 @@ describe("WorkerStatusBanner", () => {
 
     await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
   });
+
+  it("clears itself once a later probe reports the worker healthy", async () => {
+    const responses = [
+      { enabled: true, stale: true, heartbeat: "2026-12-04T08:00:00Z", staleForMs: 3 * 3_600_000 },
+      { enabled: true, stale: false, heartbeat: "2026-12-04T12:00:00Z", staleForMs: null },
+    ];
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(responses.shift()), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<WorkerStatusBanner />);
+    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+
+    // The tab returning to the foreground re-probes immediately.
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

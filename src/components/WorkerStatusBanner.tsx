@@ -15,6 +15,8 @@ const DISMISSED_HEARTBEAT_KEY = "feedwise_worker_alert_dismissed";
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 const NEVER_RAN_SIGNATURE = "none";
+/** How often an open tab re-checks the worker, so recovery clears the banner. */
+const PROBE_INTERVAL_MS = 60_000;
 
 interface WorkerHealthResponse {
   enabled?: boolean;
@@ -41,23 +43,38 @@ export function WorkerStatusBanner() {
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
 
-    fetch("/api/worker-health", { signal: controller.signal })
-      .then((response) =>
-        response.ok
-          ? (response.json() as Promise<WorkerHealthResponse>)
-          : null,
-      )
-      .then((data) => {
-        if (data) {
-          setHealth(data);
+    // A stale probe result must never arrive after unmount, and a recovery
+    // (or a new stall) has to replace the previous verdict rather than be
+    // ignored by an early `if (data)` guard.
+    const probe = async () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      try {
+        const response = await fetch("/api/worker-health", {
+          signal: controller.signal,
+        });
+        if (!response.ok || !active) {
+          return;
         }
-      })
-      .catch(() => {
-        // A failed probe must never break the page; the banner just stays hidden.
-      });
+        setHealth((await response.json()) as WorkerHealthResponse);
+      } catch {
+        // A failed probe must never break the page; keep the last verdict.
+      }
+    };
 
-    return () => controller.abort();
+    void probe();
+    const intervalId = setInterval(probe, PROBE_INTERVAL_MS);
+    document.addEventListener("visibilitychange", probe);
+
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", probe);
+      controller.abort();
+    };
   }, []);
 
   if (!health?.stale) {
