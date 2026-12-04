@@ -80,6 +80,28 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
+      # schema.prisma and prisma/migrations/ are two independent sources of
+      # truth. Editing the schema without running `prisma migrate dev` leaves
+      # them disagreeing, and nothing else here would notice until a query
+      # hits a missing column. Replaying the migrations into a throwaway
+      # shadow database and diffing that against the schema catches it: a
+      # non-empty diff exits 2 and fails the job.
+      # The shadow DB is dropped and recreated on every run so no state
+      # survives between builds. psql cannot parse Prisma's `?schema=` query
+      # parameter, hence the ${DATABASE_URL%%\?*} expansion.
+      - name: Check migrations match schema
+        env:
+          SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/feedwise_shadow?schema=public
+        run: |
+          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 \
+            -c "DROP DATABASE IF EXISTS feedwise_shadow" \
+            -c "CREATE DATABASE feedwise_shadow"
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --exit-code
+
       - name: Apply migrations
         run: npx prisma migrate deploy
 
