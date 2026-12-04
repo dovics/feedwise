@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSyncConfig } from "@/lib/sync/config";
+import { getAiUsageSummary } from "@/lib/usage/summary";
 
 const HEARTBEAT_KEY = "WORKER_HEARTBEAT";
 const STATS_KEY = "WORKER_STATS";
@@ -51,6 +52,7 @@ export async function GET() {
       aiScoreGroups,
       failingFeeds,
       config,
+      aiUsage,
     ] = await Promise.all([
       prisma.systemConfig.findUnique({
         where: { key: HEARTBEAT_KEY },
@@ -84,6 +86,7 @@ export async function GET() {
         },
       }),
       getSyncConfig(),
+      getAiUsageSummary(),
     ]);
 
     const embedding: Record<string, number> = {};
@@ -103,6 +106,7 @@ export async function GET() {
       aiScores,
       failingFeeds,
       intervalMinutes: config.intervalMinutes,
+      aiUsage,
     });
   } catch (error) {
     console.error("Failed to fetch worker status:", error);

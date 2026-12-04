@@ -1,5 +1,7 @@
 import { prisma } from "./prisma";
 import { getOpenAIConfig } from "./openai-categorizer";
+import { chatCompletionUsage } from "./usage/extract";
+import { recordAiUsage } from "./usage/record";
 
 export interface SummaryItem {
   id: string;
@@ -236,6 +238,11 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
     }
 
     const data = await response.json();
+    await recordAiUsage({
+      kind: "SUMMARY",
+      model: config.model,
+      ...chatCompletionUsage(data),
+    });
     const summary = data.choices?.[0]?.message?.content?.trim();
 
     if (!summary) {

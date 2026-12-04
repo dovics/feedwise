@@ -225,7 +225,14 @@
       "retrySkipped": "Retry skipped embeddings",
       "retrySkippedHint": "Re-queue all items whose embedding was skipped",
       "retrying": "Retrying...",
-      "retried": "Re-queued {count} items"
+      "retried": "Re-queued {count} items",
+      "aiUsage": "AI token usage",
+      "aiUsageToday": "Today",
+      "aiUsageLast7Days": "Last 7 days",
+      "aiUsagePeriod": "Period",
+      "aiUsageCalls": "Calls",
+      "aiUsageInput": "Input tokens",
+      "aiUsageOutput": "Output tokens"
     }
   },
   "reader": {

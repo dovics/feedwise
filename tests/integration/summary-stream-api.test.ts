@@ -244,10 +244,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/summaries/stream", ()
       expect(events.every(e => e.event !== "delta" || !JSON.parse(e.data).text.includes("STREAM_ERROR"))).toBe(true);
     });
 
+    it("records SUMMARY token usage reported by the upstream", async () => {
+      upstreamMode = "ok";
+      await setConfig({ baseURL: upstreamBaseURL, apiKey: "sk-super-secret-key", model: "deepseek-insightst" });
+
+      const response = await POST(streamRequest());
+      // HTTP status is committed before the stream finishes; draining the body
+      // is what lets the route observe the upstream's final usage part.
+      await response.text();
+
+      const row = await prisma.aiUsageDaily.findFirstOrThrow({
+        where: { kind: "SUMMARY" },
+      });
+      expect(row).toMatchObject({
+        model: "deepseek-insightst",
+        calls: 1,
+        inputTokens: 5,
+        outputTokens: 2,
+      });
+    });
+
     // The SDK retries connection failures with backoff (~6s total), so this one
     // needs more headroom than the suite default.
-    it("returns 502 when the upstream host is unreachable", { timeout: 20_000 }, async () => {
-      upstreamMode = "ok";
+    it("returns 502 when the upstream host is unreachable", { timeout: 20_000 }, async () => {      upstreamMode = "ok";
       // Port 1 on loopback refuses connections.
       await setConfig({ baseURL: "http://127.0.0.1:1/v1", apiKey: "sk-super-secret-key", model: "deepseek-insightst" });
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

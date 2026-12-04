@@ -27,6 +27,15 @@ export interface SummaryStreamRequest {
   firstChunkTimeoutMs?: number;
   /** Injectable fetch, used by tests and by callers that need a custom transport. */
   fetch?: typeof fetch;
+  /**
+   * Called once, after the upstream reports a clean `finish`, with the token
+   * counts it billed. Kept as a callback so this module stays free of Prisma;
+   * the route decides how to persist it. A promise return is awaited before
+   * the stream closes, so callers can finish the write deterministically.
+   */
+  onUsage?: (
+    usage: { inputTokens: number; outputTokens: number },
+  ) => void | Promise<void>;
 }
 
 export type SummaryStreamResult =
@@ -115,9 +124,21 @@ export async function startSummaryTextStream(
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          const part = value as { type?: string; text?: string; error?: unknown };
+          const part = value as {
+            type?: string;
+            text?: string;
+            error?: unknown;
+            usage?: { inputTokens?: number; outputTokens?: number };
+          };
           if (part.type === "error") {
             streamError ??= part.error;
+            continue;
+          }
+          if (part.type === "finish-step") {
+            // The AI SDK reports billed tokens on each step, not on the final
+            // `finish` part; this stream is a single step in practice, so the
+            // last reading is the whole request.
+            await reportUsage(request.onUsage, part.usage);
             continue;
           }
           if (part.type === "text-delta" && part.text) {
@@ -148,6 +169,27 @@ export async function startSummaryTextStream(
 }
 
 const INTERRUPTED_REASON = "上游连接中断，摘要可能不完整";
+
+/**
+ * Hands the upstream's billed tokens to the caller. Failures here must never
+ * disturb the stream the user is reading: they are logged and dropped.
+ */
+async function reportUsage(
+  onUsage: SummaryStreamRequest["onUsage"],
+  usage: { inputTokens?: number; outputTokens?: number } | undefined,
+): Promise<void> {
+  if (!onUsage || !usage) {
+    return;
+  }
+  try {
+    await onUsage({
+      inputTokens: Math.max(0, Math.trunc(usage.inputTokens ?? 0)),
+      outputTokens: Math.max(0, Math.trunc(usage.outputTokens ?? 0)),
+    });
+  } catch (error) {
+    logger.error("Summary usage callback failed", error as Error);
+  }
+}
 
 type FirstChunk =
   | { kind: "text"; text: string }

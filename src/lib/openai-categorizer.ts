@@ -1,5 +1,7 @@
 import { prisma } from "./prisma";
 import { buildEmbeddingCacheKey } from "./sync/embedding-key";
+import { chatCompletionUsage } from "./usage/extract";
+import { recordAiUsage } from "./usage/record";
 
 interface FeedInfo {
   url: string;
@@ -199,6 +201,11 @@ ${itemsText || "暂无文章内容"}
     }
 
     const data = await response.json();
+    await recordAiUsage({
+      kind: "CATEGORIZE",
+      model: config.model,
+      ...chatCompletionUsage(data),
+    });
     const tagsText = data.choices?.[0]?.message?.content?.trim();
 
     if (!tagsText) {

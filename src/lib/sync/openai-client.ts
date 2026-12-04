@@ -1,3 +1,6 @@
+import { embeddingUsage } from "@/lib/usage/extract";
+import { recordAiUsage } from "@/lib/usage/record";
+
 export interface EmbedTextsOptions {
   baseURL: string;
   apiKey: string;
@@ -66,6 +69,14 @@ export async function embedTexts(
   } catch {
     throw new Error("Embedding response was not valid JSON");
   }
+
+  // The upstream billed this request, so record it even if the shape below is
+  // rejected and the batch is retried.
+  await recordAiUsage({
+    kind: "EMBEDDING",
+    model: options.model,
+    ...embeddingUsage(payload),
+  });
 
   if (!isRecord(payload) || !Array.isArray(payload.data)) {
     throw new Error("Embedding response is missing a data array");

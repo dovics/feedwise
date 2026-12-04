@@ -41,6 +41,14 @@ enum ItemEventType {
   DISMISS
 }
 
+/// Which kind of LLM call produced a usage row.
+enum AiUsageKind {
+  EMBEDDING
+  AI_SCORE
+  SUMMARY
+  CATEGORIZE
+}
+
 model User {
   id                  String   @id @default(cuid()) @map("id")
   email               String   @unique @map("email")
@@ -211,6 +219,21 @@ model SystemConfig {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("systemconfig")
+}
+
+/// LLM token usage aggregated per UTC day, call kind and model. One row per
+/// day/kind/model keeps the write path to a single upsert per call.
+model AiUsageDaily {
+  date         DateTime    @map("date") @db.Date
+  kind         AiUsageKind @map("kind")
+  model        String      @map("model")
+  calls        Int         @default(0) @map("calls")
+  inputTokens  Int         @default(0) @map("input_tokens")
+  outputTokens Int         @default(0) @map("output_tokens")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  @@id([date, kind, model])
+  @@map("ai_usage_daily")
 }
 
 model DailySummary {
