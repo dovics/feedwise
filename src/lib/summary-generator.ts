@@ -293,15 +293,29 @@ export async function createDailySummary(userId: string, content: string, langua
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  return await prisma.dailySummary.create({
-    data: {
+  const data = {
+    content: content,
+    language: language,
+    itemCount: itemCount,
+    ...(articleMap ? { articleMap } : {})
+  };
+
+  // Upsert rather than create: two writers can race through the pre-generation
+  // check, and a plain `create` would turn the loser into a unique-constraint
+  // 500 even though the summary itself is valid.
+  return await prisma.dailySummary.upsert({
+    where: {
+      userId_date: {
+        userId: userId,
+        date: today
+      }
+    },
+    create: {
       userId: userId,
       date: today,
-      content: content,
-      language: language,
-      itemCount: itemCount,
-      ...(articleMap ? { articleMap } : {})
-    }
+      ...data
+    },
+    update: data
   });
 }
 
