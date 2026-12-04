@@ -9,7 +9,9 @@
     "back": "Back",
     "search": "Search",
     "add": "Add",
-    "submit": "Submit"
+    "submit": "Submit",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "nav": {
     "title": "FeedWise",

@@ -9,7 +9,9 @@
     "back": "返回",
     "search": "搜索",
     "add": "添加",
-    "submit": "提交"
+    "submit": "提交",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码"
   },
   "nav": {
     "title": "FeedWise",
