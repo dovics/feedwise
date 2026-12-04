@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { hashContent } from "@/lib/scoring/content";
 import { resetSyncConfigCache } from "@/lib/sync/config";
+import { buildEmbeddingCacheKey } from "@/lib/sync/embedding-key";
 import { GET as getRecommended } from "@/app/api/items/recommended/route";
 import { GET as getItemScore } from "@/app/api/items/[id]/score/route";
 import { createTestUserWithFeed, resetDatabase } from "../helpers/db";
@@ -14,6 +15,8 @@ vi.mock("next-auth", () => ({
 
 const mockedGetServerSession = vi.mocked(getServerSession);
 const MS_PER_DAY = 86_400_000;
+const TEST_EMBEDDING_BASE_URL = "https://embed.test/v1";
+const TEST_EMBEDDING_MODEL = "text-embedding-3-small";
 
 /** Signs the following requests in as `userId`. */
 function signInAs(userId: string): void {
@@ -72,7 +75,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
     await resetDatabase();
     await prisma.systemConfig.deleteMany({
       where: {
-        key: { in: ["RECOMMEND_MIN_SCORE", "OPENAI_MODEL", "EMBEDDING_MODEL"] },
+        key: {
+          in: [
+            "RECOMMEND_MIN_SCORE",
+            "OPENAI_MODEL",
+            "EMBEDDING_MODEL",
+            "OPENAI_BASE_URL",
+            "OPENAI_API_KEY",
+            "EMBEDDING_BASE_URL",
+            "EMBEDDING_API_KEY",
+          ],
+        },
       },
     });
     resetSyncConfigCache();
@@ -244,6 +257,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
       data: { userId: user.id, tag: "tech", score: 0.5, sampleCount: 3 },
     });
     await setConfig("OPENAI_MODEL", "test-chat-model");
+    await setConfig("OPENAI_BASE_URL", "https://chat.example/v1");
+    await setConfig("OPENAI_API_KEY", "chat-key");
+    await setConfig("EMBEDDING_BASE_URL", TEST_EMBEDDING_BASE_URL);
+    await setConfig("EMBEDDING_MODEL", TEST_EMBEDDING_MODEL);
     resetSyncConfigCache();
 
     const contentHash = hashContent("Understand priorities", null);
@@ -259,7 +276,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
     await prisma.contentEmbedding.create({
       data: {
         hash: contentHash,
-        model: "text-embedding-3-small",
+        model: buildEmbeddingCacheKey(
+          TEST_EMBEDDING_BASE_URL,
+          TEST_EMBEDDING_MODEL,
+        ),
         embedding: [1, 0, 0],
       },
     });

@@ -219,7 +219,11 @@
       "embeddingQueue": "向量嵌入队列",
       "aiQueue": "AI 打分队列",
       "failingFeeds": "同步失败的订阅源",
-      "none": "暂无"
+      "none": "暂无",
+      "retrySkipped": "重试跳过的嵌入",
+      "retrySkippedHint": "把因端点不支持而跳过的条目重新放入队列",
+      "retrying": "重置中...",
+      "retried": "已重置 {count} 条"
     }
   },
   "reader": {

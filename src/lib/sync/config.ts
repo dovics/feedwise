@@ -234,7 +234,10 @@ export async function getSyncConfig(
   return config;
 }
 
-/** Clears the in-process config cache. Intended for tests. */
+/**
+ * Clears the in-process config cache. Called after an admin config write (so
+ * the change is visible immediately) and from tests.
+ */
 export function resetSyncConfigCache(): void {
   cachedConfig = undefined;
   cacheExpiresAt = 0;

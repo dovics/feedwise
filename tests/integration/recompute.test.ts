@@ -2,13 +2,24 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { hashContent } from "@/lib/scoring/content";
 import { recomputeUserScores } from "@/lib/scoring/recompute";
-import { DEFAULT_SYNC_CONFIG, type SyncConfig } from "@/lib/sync/config";
+import {
+  DEFAULT_SYNC_CONFIG,
+  resetSyncConfigCache,
+  type SyncConfig,
+} from "@/lib/sync/config";
+import { buildEmbeddingCacheKey } from "@/lib/sync/embedding-key";
 import {
   createTestUserWithFeed,
   resetDatabase,
 } from "../helpers/db";
 
 const TEST_EMBEDDING_MODEL = "test-embedding-model";
+const TEST_EMBEDDING_BASE_URL = "https://embed.test/v1";
+/** Cache key the recompute path looks up for the test endpoint. */
+const TEST_EMBEDDING_CACHE_KEY = buildEmbeddingCacheKey(
+  TEST_EMBEDDING_BASE_URL,
+  TEST_EMBEDDING_MODEL,
+);
 const TEST_AI_MODEL = "test-chat-model";
 const MS_PER_DAY = 86_400_000;
 
@@ -65,7 +76,7 @@ async function seedItem(
     await prisma.contentEmbedding.create({
       data: {
         hash: contentHash,
-        model: TEST_EMBEDDING_MODEL,
+        model: TEST_EMBEDDING_CACHE_KEY,
         embedding: options.embedding,
       },
     });
@@ -91,6 +102,27 @@ function daysAgo(now: Date, days: number): Date {
 describe.skipIf(!process.env.TEST_DATABASE_URL)("recomputeUserScores", () => {
   beforeEach(async () => {
     await resetDatabase();
+    // Pin the embedding endpoint so cache lookups use a known key.
+    await resetSyncConfigCache();
+    await prisma.systemConfig.deleteMany({
+      where: {
+        key: {
+          in: [
+            "OPENAI_BASE_URL",
+            "OPENAI_API_KEY",
+            "EMBEDDING_BASE_URL",
+            "EMBEDDING_API_KEY",
+          ],
+        },
+      },
+    });
+    await prisma.systemConfig.createMany({
+      data: [
+        { key: "OPENAI_BASE_URL", value: "https://chat.example/v1" },
+        { key: "OPENAI_API_KEY", value: "chat-key" },
+        { key: "EMBEDDING_BASE_URL", value: TEST_EMBEDDING_BASE_URL },
+      ],
+    });
   });
 
   it("recomputes vector, tag preferences and item scores", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 /** Fallback when the API does not report `SYNC_INTERVAL_MINUTES`. */
@@ -95,6 +96,27 @@ export function WorkerStatusCard({
   const now = data.now ?? new Date();
   const running = isWorkerRunning(data.heartbeat, now, intervalMinutes);
   const stats = formatStats(data.stats);
+  const [retrying, setRetrying] = useState(false);
+  const [retryMessage, setRetryMessage] = useState<string | null>(null);
+
+  const retrySkipped = async () => {
+    setRetrying(true);
+    setRetryMessage(null);
+    try {
+      const res = await fetch("/api/admin/worker/embeddings/retry-skipped", {
+        method: "POST",
+      });
+      if (!res.ok) {
+        return;
+      }
+      const body = (await res.json()) as { reset: number };
+      setRetryMessage(t("worker.retried", { count: body.reset }));
+    } catch {
+      // Leave the message blank; the button simply stays available.
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <section className="bg-theme-surface rounded-lg shadow-sm border border-theme">
@@ -147,6 +169,24 @@ export function WorkerStatusCard({
             {t("worker.embeddingQueue")}
           </h4>
           <QueueCounts counts={data.embedding} emptyLabel={t("worker.none")} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={retrySkipped}
+              disabled={retrying || (data.embedding.SKIPPED ?? 0) === 0}
+              className="px-3 py-1.5 text-xs font-medium rounded-md bg-theme-hover text-theme-primary hover:bg-theme-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              title={t("worker.retrySkippedHint")}
+            >
+              {retrying
+                ? t("worker.retrying")
+                : t("worker.retrySkipped")}
+            </button>
+            {retryMessage && (
+              <span className="text-xs text-theme-secondary">
+                {retryMessage}
+              </span>
+            )}
+          </div>
         </div>
         <div>
           <h4 className="text-sm font-medium text-theme-secondary mb-2">

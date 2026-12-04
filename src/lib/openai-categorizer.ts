@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { buildEmbeddingCacheKey } from "./sync/embedding-key";
 
 interface FeedInfo {
   url: string;
@@ -47,6 +48,66 @@ export async function getOpenAIConfig(): Promise<OpenAIConfig | null> {
     console.error("Failed to fetch OpenAI config:", error);
     return null;
   }
+}
+
+export async function getEmbeddingConfig(
+  model: string,
+): Promise<OpenAIConfig | null> {
+  try {
+    const rows = await prisma.systemConfig.findMany({
+      where: {
+        key: {
+          in: [
+            "OPENAI_BASE_URL",
+            "OPENAI_API_KEY",
+            "EMBEDDING_BASE_URL",
+            "EMBEDDING_API_KEY",
+          ],
+        },
+      },
+      select: { key: true, value: true },
+    });
+
+    const values = new Map(rows.map((row) => [row.key, row.value]));
+
+    // Precedence mirrors `src/lib/sync/config.ts`: a non-blank DB row wins,
+    // then a non-blank environment value. A blank value counts as "not
+    // configured", so `EMBEDDING_*` falls through to the `OPENAI_*` fallback.
+    const read = (key: string): string => {
+      const fromDb = values.get(key)?.trim();
+      if (fromDb) {
+        return fromDb;
+      }
+      return process.env[key]?.trim() ?? "";
+    };
+
+    const baseURL = read("EMBEDDING_BASE_URL") || read("OPENAI_BASE_URL");
+    const apiKey = read("EMBEDDING_API_KEY") || read("OPENAI_API_KEY");
+
+    if (baseURL === "" || apiKey === "") {
+      return null;
+    }
+
+    return { baseURL, apiKey, model };
+  } catch (error) {
+    console.error("Failed to fetch embedding config:", error);
+    return null;
+  }
+}
+
+/**
+ * Cache key for the embedding of `model` at the currently configured
+ * embedding endpoint, or `null` when no endpoint/key is configured (in which
+ * case no embedding can exist for it).
+ */
+export async function getEmbeddingCacheKey(
+  model: string,
+): Promise<string | null> {
+  const config = await getEmbeddingConfig(model);
+  if (!config) {
+    return null;
+  }
+  return buildEmbeddingCacheKey(config.baseURL, model);
 }
 
 export async function categorizeFeed(feedInfo: FeedInfo): Promise<string[] | null> {
