@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AddFeedForm } from "@/components/AddFeedForm";
 import { TagFilter } from "@/components/TagFilter";
@@ -38,9 +38,6 @@ export function Sidebar({
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ feedId: string; feedTitle: string } | null>(null);
 
-  // Use ref to track autoRefreshed without causing re-renders
-  const autoRefreshedRef = useRef(false);
-
   // Memoized tag list
   const allTags = useMemo(() => {
     const tags = new Set<string>();
@@ -63,20 +60,6 @@ export function Sidebar({
         // Collapse feeds list if more than 10
         if (data.feeds.length > 10) {
           setFeedsExpanded(false);
-        }
-
-        // Auto-refresh all feeds once (background, non-blocking)
-        if (!autoRefreshedRef.current && data.feeds.length > 0) {
-          autoRefreshedRef.current = true;
-          fetch("/api/feeds/refresh-all", { method: "POST" })
-            .then(refreshRes => {
-              if (refreshRes.ok) {
-                console.log("Auto-refreshed all feeds in background");
-              }
-            })
-            .catch(error => {
-              console.error("Auto-refresh failed:", error);
-            });
         }
       }
     } catch (error) {
