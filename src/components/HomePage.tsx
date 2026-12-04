@@ -102,7 +102,9 @@ export function HomePage() {
             return newItems;
           }
         });
-        setHasMore(newItems.length === 20);
+        // The server computed `hasMore` from the filtered result set, so a page
+        // shortened by title filters no longer ends infinite scroll early.
+        setHasMore(data.hasMore ?? (newItems.length === 20));
         setPage(pageNum);
       }
     } catch (error) {

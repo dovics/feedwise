@@ -13,6 +13,7 @@ import { Item } from "@/types/item";
 interface RecommendedResponse {
   items: Item[];
   coldStart: boolean;
+  hasMore: boolean;
 }
 
 export function RecommendedPage() {
@@ -24,6 +25,7 @@ export function RecommendedPage() {
 
   const [items, setItems] = useState<Item[]>([]);
   const [coldStart, setColdStart] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -43,6 +45,10 @@ export function RecommendedPage() {
 
       setItems(data.items ?? []);
       setColdStart(Boolean(data.coldStart));
+      // Recommended items are fetched a single page at a time; without this the
+      // list would say "no more items" only because every page has fewer rows
+      // than the server's limit.
+      setHasMore(Boolean(data.hasMore));
     } catch (error) {
       console.error("Failed to fetch recommended items:", error);
       setError(tHome("items.networkError"));
@@ -260,7 +266,7 @@ export function RecommendedPage() {
                 onItemClick={handleItemClick}
                 onMarkAsRead={handleMarkAsRead}
                 onRateItem={handleRateItem}
-                hasMore={false}
+                hasMore={hasMore}
               />
             </div>
           </div>

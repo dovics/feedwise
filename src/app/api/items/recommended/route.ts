@@ -84,11 +84,15 @@ export async function GET(req: NextRequest) {
       },
       orderBy: [{ priorityScore: "desc" }, { pubDate: "desc" }],
       skip,
-      take: limit,
+      // One extra row tells the client whether another page exists.
+      take: limit + 1,
     });
 
+    const hasMore = items.length > limit;
+    const pageItems = hasMore ? items.slice(0, limit) : items;
+
     // Flatten the user's rating into `rating` and drop the raw relation array.
-    const itemsWithRating = items.map(({ ratings, ...item }) => ({
+    const itemsWithRating = pageItems.map(({ ratings, ...item }) => ({
       ...item,
       rating: ratings[0]?.value ?? null,
     }));
@@ -98,9 +102,9 @@ export async function GET(req: NextRequest) {
       "/api/items/recommended",
       userId,
       Date.now() - startTime,
-      { itemCount: itemsWithRating.length, coldStart },
+      { itemCount: itemsWithRating.length, coldStart, hasMore },
     );
-    return NextResponse.json({ items: itemsWithRating, coldStart });
+    return NextResponse.json({ items: itemsWithRating, coldStart, hasMore });
   } catch (error) {
     logger.logApiRequestError(
       "GET",

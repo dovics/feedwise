@@ -4,6 +4,65 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getSyncConfig } from "@/lib/sync/config";
+import { buildItemPageQuery, type TitleFilter } from "@/lib/items/page-query";
+import {
+  isInvalidRegularExpressionError,
+  isPostgresPatternSupported,
+  translateTitleFilterToPostgres,
+} from "@/lib/items/title-filter";
+
+const DEFAULT_LIMIT = 20;
+
+/** Parse a positive integer query param, falling back instead of returning NaN. */
+function parsePageParam(raw: string | null, fallback: number): number {
+  const value = parseInt(raw ?? "", 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * Compiles a feed's JavaScript title filter into the Postgres pattern used by
+ * the list query. Invalid regexes — rejected by JavaScript or by Postgres — are
+ * ignored with a warning, matching how the sync pipeline treats them.
+ */
+async function compileTitleFilter(
+  feed: { id: string; titleFilter: string | null },
+  userId: string,
+): Promise<string | null> {
+  const pattern = feed.titleFilter;
+  if (!pattern) {
+    return null;
+  }
+
+  try {
+    new RegExp(pattern, "i");
+  } catch (error) {
+    logger.warn(
+      "Invalid regex filter for feed",
+      { userId, feedId: feed.id, titleFilter: pattern },
+      error as Error,
+    );
+    return null;
+  }
+
+  const translation = translateTitleFilterToPostgres(pattern);
+  if (!translation.supported) {
+    logger.warn(
+      "Title filter uses a regex construct that cannot run on Postgres; ignoring it",
+      { userId, feedId: feed.id, titleFilter: pattern, reason: translation.reason },
+    );
+    return null;
+  }
+
+  if (!(await isPostgresPatternSupported(translation.pattern))) {
+    logger.warn(
+      "Title filter cannot run on the database regex engine; ignoring it",
+      { userId, feedId: feed.id, titleFilter: pattern },
+    );
+    return null;
+  }
+
+  return translation.pattern;
+}
 
 export async function GET(req: NextRequest) {
   const startTime = Date.now();
@@ -26,8 +85,8 @@ export async function GET(req: NextRequest) {
     const searchQuery = searchParams.get("q");
     const searchScope = searchParams.get("scope") as "all" | "title" | "description" | null;
     const sort = searchParams.get("sort");
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
+    const page = parsePageParam(searchParams.get("page"), 1);
+    const limit = parsePageParam(searchParams.get("limit"), DEFAULT_LIMIT);
 
     // Priority ordering is only meaningful while scoring is enabled; disabling
     // it forces the plain reverse-chronological order regardless of `sort`.
@@ -51,75 +110,82 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // 获取所有匹配订阅源的 ID
     const feedIds = feeds.map(f => f.id);
+    // Filters run one probe each (cached afterwards), so probe in parallel
+    // rather than adding a round trip per filtered feed to first paint.
+    const compiled = await Promise.all(
+      feeds.map(async (feed) => {
+        const pattern = await compileTitleFilter(feed, session.user.id);
+        return pattern === null ? null : { feedId: feed.id, pattern };
+      }),
+    );
+    const titleFilters: TitleFilter[] = compiled.filter(
+      (filter): filter is TitleFilter => filter !== null,
+    );
 
-    // 创建过滤器映射
-    const filterMap = new Map<string, RegExp | null>();
-    feeds.forEach(feed => {
-      if (feed.titleFilter) {
-        try {
-          filterMap.set(feed.id, new RegExp(feed.titleFilter, 'i'));
-        } catch (error) {
-          logger.warn('Invalid regex filter for feed', { userId, feedId: feed.id, titleFilter: feed.titleFilter }, error as Error);
-          filterMap.set(feed.id, null);
-        }
-      } else {
-        filterMap.set(feed.id, null);
+    // The title filter varies per feed, which Prisma's query builder cannot
+    // express: select the page's ids with raw SQL *after* filtering, then
+    // hydrate them. Asking for one extra row yields `hasMore` without a COUNT.
+    const pageQuery = (filters: TitleFilter[]) =>
+      buildItemPageQuery({
+        feedIds,
+        titleFilters: filters,
+        readStatus: readStatus === null ? null : readStatus === "true",
+        searchQuery,
+        searchScope,
+        usePriority,
+        limit: limit + 1,
+        skip,
+      });
+
+    let pageIds: { id: string }[];
+    try {
+      pageIds = await prisma.$queryRaw<{ id: string }[]>(pageQuery(titleFilters));
+    } catch (error) {
+      if (!isInvalidRegularExpressionError(error)) {
+        throw error;
       }
-    });
+      // A regex can slip past the probe above (e.g. the pattern was cached on a
+      // different database). Ignoring the filters beats failing every page.
+      logger.warn(
+        "Postgres rejected the title filter; returning the unfiltered page",
+        { userId },
+        error as Error,
+      );
+      pageIds = await prisma.$queryRaw<{ id: string }[]>(pageQuery([]));
+    }
 
-    const items = await prisma.item.findMany({
-      where: {
-        feedId: { in: feedIds },
-        ...(readStatus !== null && {
-          read: readStatus === "true"
-        }),
-        ...(searchQuery && {
-          ...(searchScope === "title" && {
-            title: { contains: searchQuery, mode: "insensitive" }
-          }),
-          ...(searchScope === "description" && {
-            description: { contains: searchQuery, mode: "insensitive" }
-          }),
-          ...((!searchScope || searchScope === "all") && {
-            OR: [
-              { title: { contains: searchQuery, mode: "insensitive" } },
-              { description: { contains: searchQuery, mode: "insensitive" } }
-            ]
-          })
-        })
-      },
-      include: {
-        feed: true,
-        ratings: {
-          where: { userId: session.user.id },
-          select: { value: true }
-        }
-      },
-      orderBy: usePriority
-        ? [{ priorityScore: "desc" }, { pubDate: "desc" }]
-        : [{ pubDate: "desc" }],
-      take: limit * 2, // 获取更多项目以补偿过滤
-      skip: skip
-    });
+    const hasMore = pageIds.length > limit;
+    const ids = pageIds.slice(0, limit).map(row => row.id);
 
-    // 应用标题过滤器
-    const filteredItems = items.filter(item => {
-      const filter = filterMap.get(item.feedId);
-      if (!filter) return true; // 没有过滤器，显示所有项目
+    const rows = ids.length === 0
+      ? []
+      : await prisma.item.findMany({
+        where: { id: { in: ids } },
+        include: {
+          feed: true,
+          ratings: {
+            where: { userId: session.user.id },
+            select: { value: true }
+          }
+        },
+      });
 
-      return !filter.test(item.title); // 匹配过滤器的项目将被排除
-    }).slice(0, limit); // 确保返回正确的数量
+    // `findMany` returns rows in no particular order; restore the page order.
+    const rowsById = new Map(rows.map(item => [item.id, item]));
 
     // Flatten the user's rating into `rating` and drop the raw relation array.
-    const itemsWithRating = filteredItems.map(({ ratings, ...item }) => ({
-      ...item,
-      rating: ratings[0]?.value ?? null
-    }));
+    const items = ids.flatMap(id => {
+      const item = rowsById.get(id);
+      if (!item) {
+        return [];
+      }
+      const { ratings, ...rest } = item;
+      return [{ ...rest, rating: ratings[0]?.value ?? null }];
+    });
 
-    logger.logApiRequestSuccess('GET', '/api/items', userId, Date.now() - startTime, { itemCount: itemsWithRating.length, totalFetched: items.length });
-    return NextResponse.json({ items: itemsWithRating });
+    logger.logApiRequestSuccess('GET', '/api/items', userId, Date.now() - startTime, { itemCount: items.length, hasMore });
+    return NextResponse.json({ items, hasMore });
   } catch (error) {
     logger.logApiRequestError('GET', '/api/items', error as Error, userId, Date.now() - startTime);
     return NextResponse.json(

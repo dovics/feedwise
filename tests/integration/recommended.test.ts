@@ -246,6 +246,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recommended API", () => {
     expect(body.items.map((item) => item.title)).toEqual(["Undated recent"]);
   });
 
+  it("returns hasMore from an extra row instead of the page length", async () => {
+    const { user, feed } = await createTestUserWithFeed();
+
+    for (let i = 0; i < 3; i += 1) {
+      await seedItem(feed.id, {
+        title: `Item ${i}`,
+        priorityScore: 0.5,
+        pubDate: daysAgo(1),
+      });
+    }
+    signInAs(user.id);
+
+    const first = await getRecommended(recommendedRequest("?limit=2"));
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as {
+      items: unknown[];
+      hasMore: boolean;
+    };
+    expect(firstBody.items).toHaveLength(2);
+    expect(firstBody.hasMore).toBe(true);
+
+    const second = await getRecommended(recommendedRequest("?limit=2&page=2"));
+    const secondBody = (await second.json()) as {
+      items: unknown[];
+      hasMore: boolean;
+    };
+    expect(secondBody.items).toHaveLength(1);
+    expect(secondBody.hasMore).toBe(false);
+  });
+
   it("returns score breakdown with aiReason", async () => {
     const { user, feed } = await createTestUserWithFeed({
       tags: ["tech"],
