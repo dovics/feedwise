@@ -59,6 +59,19 @@ worker (`worker`); the worker can be disabled with `WORKER_ENABLED=false`.
 This worker requires Docker/supervisor. Vercel serverless deployments cannot
 run it, so there you only have manual refresh and previously computed scores.
 
+### Heartbeat and home-page alert
+
+The worker writes a `WORKER_HEARTBEAT` row after every cycle. When the
+heartbeat has not moved for 2 × `SYNC_INTERVAL_MINUTES`, the home page shows a
+dismissible banner under the navigation ("background sync stopped N hours ago")
+linking to `/admin`. The rule lives in `src/lib/worker-health.ts` and
+`GET /api/worker-health` evaluates it server-side.
+
+Deployments with `WORKER_ENABLED=false` (Vercel, manual-refresh only) have no
+worker and never show the banner. If the worker cannot write its heartbeat, it
+logs `[worker] failed to write heartbeat` to `docker compose logs`.
+
+
 ## 📄 License
 
 MIT
