@@ -9,6 +9,7 @@ import {
   WorkerStatusCard,
   type WorkerStatusData,
 } from "@/components/WorkerStatusCard";
+import { PasswordInput } from "@/components/PasswordInput";
 
 /** How often the admin page refreshes the worker status, in milliseconds. */
 const WORKER_POLL_INTERVAL_MS = 30_000;
@@ -544,15 +545,28 @@ export default function AdminPanel() {
 
                       {isText && (
                         <div className="ml-4 flex items-center gap-2">
-                          <input
-                            type={isPassword ? "password" : "text"}
-                            defaultValue={config.value}
-                            id={`config-${config.key}`}
-                            placeholder={isPassword ? "输入 API 密钥" : "输入配置值"}
-                            onChange={(e) => handleConfigChange(config.key, e.target.value)}
-                            disabled={saving}
-                            className="w-64 px-3 py-2 border border-theme rounded-md bg-theme-surface text-theme-primary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
-                          />
+                          {isPassword ? (
+                            <PasswordInput
+                              defaultValue={config.value}
+                              id={`config-${config.key}`}
+                              placeholder="输入 API 密钥"
+                              onChange={(e) => handleConfigChange(config.key, e.target.value)}
+                              disabled={saving}
+                              className="w-64 px-3 py-2 border border-theme rounded-md bg-theme-surface text-theme-primary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                              showLabel={tCommon('showPassword')}
+                              hideLabel={tCommon('hidePassword')}
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              defaultValue={config.value}
+                              id={`config-${config.key}`}
+                              placeholder="输入配置值"
+                              onChange={(e) => handleConfigChange(config.key, e.target.value)}
+                              disabled={saving}
+                              className="w-64 px-3 py-2 border border-theme rounded-md bg-theme-surface text-theme-primary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                            />
+                          )}
                         </div>
                       )}
                     </div>

@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { PasswordInput } from "@/components/PasswordInput";
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -12,6 +13,7 @@ export default function SignIn() {
   const [error, setError] = useState("");
   const router = useRouter();
   const t = useTranslations('auth.signIn');
+  const tCommon = useTranslations('common');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,15 +65,16 @@ export default function SignIn() {
               />
             </div>
             <div>
-              <input
+              <PasswordInput
                 id="password"
                 name="password"
-                type="password"
                 required
                 className="appearance-none rounded-none rounded-b-md relative block w-full px-3 py-2 border border-theme placeholder-theme-text-secondary text-theme-primary bg-theme-input focus:outline-none focus:ring-2 focus:ring-accent sm:text-sm"
                 placeholder={t('password')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                showLabel={tCommon('showPassword')}
+                hideLabel={tCommon('hidePassword')}
               />
             </div>
           </div>
