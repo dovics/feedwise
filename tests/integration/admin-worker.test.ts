@@ -127,6 +127,131 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
     });
   });
 
+  it("reports today's and the last 7 days' AI usage", async () => {
+    const admin = await createTestUser({ role: "ADMIN" });
+    const now = new Date("2026-12-04T12:00:00.000Z");
+    // Fake only Date so Prisma's own timers keep working.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    try {
+    await prisma.aiUsageDaily.createMany({
+      data: [
+        // Today: two models, two kinds.
+        {
+          date: new Date("2026-12-04T00:00:00.000Z"),
+          kind: "AI_SCORE",
+          model: "chat-a",
+          calls: 3,
+          inputTokens: 300,
+          outputTokens: 60,
+        },
+        {
+          date: new Date("2026-12-04T00:00:00.000Z"),
+          kind: "EMBEDDING",
+          model: "embed-a",
+          calls: 5,
+          inputTokens: 500,
+          outputTokens: 0,
+        },
+        // Five days ago: inside the 7-day window.
+        {
+          date: new Date("2026-11-29T00:00:00.000Z"),
+          kind: "SUMMARY",
+          model: "chat-a",
+          calls: 1,
+          inputTokens: 1000,
+          outputTokens: 200,
+        },
+        // Eight days ago: outside the window.
+        {
+          date: new Date("2026-11-26T00:00:00.000Z"),
+          kind: "AI_SCORE",
+          model: "chat-a",
+          calls: 9,
+          inputTokens: 9000,
+          outputTokens: 900,
+        },
+      ],
+    });
+    signInAs(admin.id, "ADMIN");
+
+    const response = await getWorkerStatus();
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      aiUsage: {
+        today: { calls: number; inputTokens: number; outputTokens: number };
+        last7Days: {
+          calls: number;
+          inputTokens: number;
+          outputTokens: number;
+          byKind: Record<string, { calls: number; inputTokens: number; outputTokens: number }>;
+        };
+      };
+    };
+
+    expect(body.aiUsage.today).toEqual({
+      calls: 8,
+      inputTokens: 800,
+      outputTokens: 60,
+      byKind: {
+        AI_SCORE: { calls: 3, inputTokens: 300, outputTokens: 60 },
+        EMBEDDING: { calls: 5, inputTokens: 500, outputTokens: 0 },
+      },
+    });
+    // The 8-day-old row must be excluded.
+    expect(body.aiUsage.last7Days).toMatchObject({
+      calls: 9,
+      inputTokens: 1800,
+      outputTokens: 260,
+    });
+    expect(body.aiUsage.last7Days.byKind).toEqual({
+      AI_SCORE: { calls: 3, inputTokens: 300, outputTokens: 60 },
+      EMBEDDING: { calls: 5, inputTokens: 500, outputTokens: 0 },
+      SUMMARY: { calls: 1, inputTokens: 1000, outputTokens: 200 },
+    });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports zeroed AI usage when no calls have been recorded", async () => {
+    const admin = await createTestUser({ role: "ADMIN" });
+    signInAs(admin.id, "ADMIN");
+
+    const response = await getWorkerStatus();
+    const body = (await response.json()) as {
+      aiUsage: {
+        today: { calls: number; inputTokens: number; outputTokens: number };
+        last7Days: { calls: number; inputTokens: number; outputTokens: number };
+      };
+    };
+
+    expect(body.aiUsage.today).toMatchObject({ calls: 0, inputTokens: 0, outputTokens: 0 });
+    expect(body.aiUsage.last7Days).toMatchObject({ calls: 0, inputTokens: 0, outputTokens: 0 });
+  });
+
+  it("still returns the rest of the status when the usage aggregate fails", async () => {
+    const admin = await createTestUser({ role: "ADMIN" });
+    signInAs(admin.id, "ADMIN");
+    // A missing table (e.g. the migration has not been applied yet) must not
+    // take the whole admin card down.
+    const spy = vi
+      .spyOn(prisma.aiUsageDaily, "findMany")
+      .mockRejectedValue(new Error("relation \"ai_usage_daily\" does not exist"));
+
+    try {
+      const response = await getWorkerStatus();
+      const body = (await response.json()) as { heartbeat: string | null; aiUsage: unknown };
+
+      expect(response.status).toBe(200);
+      expect(body.heartbeat).toBeNull();
+      expect(body.aiUsage).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("reports the configured sync interval", async () => {
     const admin = await createTestUser({ role: "ADMIN" });
     await prisma.systemConfig.create({

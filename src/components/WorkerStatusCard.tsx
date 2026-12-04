@@ -14,6 +14,12 @@ export interface WorkerStatusFeed {
   lastFetchedAt: string | null;
 }
 
+export interface WorkerStatusUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface WorkerStatusData {
   heartbeat: string | null;
   intervalMinutes?: number;
@@ -22,6 +28,11 @@ export interface WorkerStatusData {
   embedding: Record<string, number>;
   aiScores: Record<string, number>;
   failingFeeds: WorkerStatusFeed[];
+  /** Daily LLM token accounting; absent on older responses. */
+  aiUsage?: {
+    today: WorkerStatusUsage;
+    last7Days: WorkerStatusUsage;
+  };
 }
 
 interface WorkerStatusCardProps {
@@ -54,6 +65,10 @@ function formatStats(stats: unknown): string {
 
   const serialized = JSON.stringify(stats, null, 2);
   return serialized === undefined ? String(stats) : serialized;
+}
+
+function formatTokens(count: number): string {
+  return count.toLocaleString("en-US");
 }
 
 function QueueCounts({
@@ -162,6 +177,56 @@ export function WorkerStatusCard({
           </pre>
         )}
       </div>
+
+      {data.aiUsage && (
+        <div className="px-6 py-4 border-b border-theme">
+          <h4 className="text-sm font-medium text-theme-secondary mb-2">
+            {t("worker.aiUsage")}
+          </h4>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-theme-muted">
+                <th className="pb-1 font-medium">{t("worker.aiUsagePeriod")}</th>
+                <th className="pb-1 text-right font-medium">
+                  {t("worker.aiUsageCalls")}
+                </th>
+                <th className="pb-1 text-right font-medium">
+                  {t("worker.aiUsageInput")}
+                </th>
+                <th className="pb-1 text-right font-medium">
+                  {t("worker.aiUsageOutput")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="text-theme-primary">
+              <tr>
+                <td className="py-0.5">{t("worker.aiUsageToday")}</td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.today.calls)}
+                </td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.today.inputTokens)}
+                </td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.today.outputTokens)}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-0.5">{t("worker.aiUsageLast7Days")}</td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.last7Days.calls)}
+                </td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.last7Days.inputTokens)}
+                </td>
+                <td className="py-0.5 text-right">
+                  {formatTokens(data.aiUsage.last7Days.outputTokens)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="grid gap-4 px-6 py-4 border-b border-theme sm:grid-cols-2">
         <div>

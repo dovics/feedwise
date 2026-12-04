@@ -225,7 +225,14 @@
       "retrySkipped": "重试跳过的嵌入",
       "retrySkippedHint": "把因端点不支持而跳过的条目重新放入队列",
       "retrying": "重置中...",
-      "retried": "已重置 {count} 条"
+      "retried": "已重置 {count} 条",
+      "aiUsage": "AI 用量",
+      "aiUsageToday": "今日",
+      "aiUsageLast7Days": "近 7 天",
+      "aiUsagePeriod": "周期",
+      "aiUsageCalls": "调用",
+      "aiUsageInput": "输入 token",
+      "aiUsageOutput": "输出 token"
     }
   },
   "reader": {

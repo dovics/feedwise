@@ -6,6 +6,7 @@ import { getOpenAIConfig } from "@/lib/openai-categorizer";
 import { getUserSummaryLanguage } from "@/lib/summary-generator";
 import { baseURLPathWarning, validateLLMBaseURL } from "@/lib/llm-error";
 import { startSummaryTextStream, type SummaryStreamEvent } from "@/lib/summary-stream";
+import { recordAiUsage } from "@/lib/usage/record";
 import { encodeSSE } from "@/lib/sse";
 import { logger } from "@/lib/logger";
 
@@ -222,6 +223,11 @@ Keep it concise, limit each section to 2-3 sentences. Use markdown format.`;
       system: systemPrompt,
       prompt: userPrompt,
       itemCount: items.length,
+      // This is the path the UI actually streams the summary through, so it
+      // must account for SUMMARY usage too (the non-streaming
+      // `generateDailySummary` path covers the batch/auto-check callers).
+      onUsage: (usage) =>
+        recordAiUsage({ kind: "SUMMARY", model: config.model, ...usage }),
     });
 
     if (!started.ok) {

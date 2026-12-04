@@ -2,6 +2,8 @@ import { getOpenAIConfig } from "@/lib/openai-categorizer";
 import { prisma } from "@/lib/prisma";
 import { hashContent } from "@/lib/scoring/content";
 import { markNeedsRescoreMany } from "@/lib/scoring/dirty";
+import { chatCompletionUsage } from "@/lib/usage/extract";
+import { recordAiUsage } from "@/lib/usage/record";
 import type { SyncConfig } from "./config";
 import { mapWithConcurrency } from "./map-concurrency";
 import {
@@ -145,6 +147,14 @@ async function requestAiScores(
   } catch {
     throw new Error("AI score response was not valid JSON");
   }
+
+  // The upstream already billed this request: record it before parsing, so a
+  // malformed body (which triggers the retry) still leaves a usage trace.
+  await recordAiUsage({
+    kind: "AI_SCORE",
+    model: params.model,
+    ...chatCompletionUsage(payload),
+  });
 
   const content = extractMessageContent(payload);
   return parseAiScoreResponse(

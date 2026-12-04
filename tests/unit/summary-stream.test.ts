@@ -189,4 +189,56 @@ describe("startSummaryTextStream", () => {
     // The interruption must never leak into the text as a control marker.
     expect(textOf(events)).not.toContain("STREAM_ERROR");
   });
+
+  it("reports the upstream token usage to onUsage after a clean finish", async () => {
+    const fetchImpl = async () =>
+      new Response(responsesSSE(["Hello"]), { status: 200, headers: sseHeaders });
+    const onUsage = vi.fn();
+
+    const result = await startSummaryTextStream(
+      request({ fetch: fetchImpl, onUsage }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await drain(result.stream);
+
+    expect(onUsage).toHaveBeenCalledTimes(1);
+    expect(onUsage).toHaveBeenCalledWith({ inputTokens: 5, outputTokens: 2 });
+  });
+
+  it("does not report usage when the stream is interrupted", async () => {
+    const onUsage = vi.fn();
+    const fetchImpl = async () => {
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `event: response.output_text.delta\ndata: ${JSON.stringify({
+                type: "response.output_text.delta",
+                sequence_number: 3,
+                item_id: "msg_1",
+                output_index: 0,
+                content_index: 0,
+                delta: "Hello",
+              })}\n\n`,
+            ),
+          );
+          setTimeout(() => controller.error(new TypeError("terminated")), 20);
+        },
+      });
+      return new Response(body, { status: 200, headers: sseHeaders });
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await startSummaryTextStream(
+      request({ fetch: fetchImpl, onUsage }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await drain(result.stream);
+
+    expect(onUsage).not.toHaveBeenCalled();
+  });
 });
