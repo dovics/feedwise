@@ -66,7 +66,12 @@
       "refreshing": "Refreshing...",
       "unsubscribe": "Unsubscribe",
       "deleteConfirm": "Are you sure you want to unsubscribe from this RSS feed?",
-      "itemsCount": "{count} items"
+      "itemsCount": "{count} items",
+      "failing": "sync failing",
+      "unknownError": "Unknown error",
+      "failures": "Failed {count} times in a row",
+      "lastError": "Last error: {error}",
+      "nextRetry": "Next retry: {time}"
     },
     "tags": {
       "title": "Filter by Tags",

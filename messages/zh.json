@@ -66,7 +66,12 @@
       "refreshing": "刷新中...",
       "unsubscribe": "取消订阅",
       "deleteConfirm": "确定要取消订阅这个 RSS 源吗？",
-      "itemsCount": "篇文章"
+      "itemsCount": "篇文章",
+      "failing": "同步失败",
+      "unknownError": "未知错误",
+      "failures": "已连续失败 {count} 次",
+      "lastError": "最近错误：{error}",
+      "nextRetry": "下次重试：{time}"
     },
     "tags": {
       "title": "标签过滤",

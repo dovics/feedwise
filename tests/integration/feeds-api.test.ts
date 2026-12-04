@@ -31,6 +31,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /api/feeds", () => {
     expect(body.feeds[0]).not.toHaveProperty("rating");
     expect(body.feeds[0]).not.toHaveProperty("ratingUpdatedAt");
   });
+
+  it("exposes the sync failure state so the list can flag a broken feed", async () => {
+    await resetDatabase();
+    const { user } = await createTestUserWithFeed({
+      consecutiveFailures: 3,
+      lastError: "getaddrinfo ENOTFOUND broken.example.com",
+      nextFetchAt: new Date("2026-12-04T15:30:00Z"),
+    });
+    vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+
+    const response = await getFeeds();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.feeds).toHaveLength(1);
+    expect(body.feeds[0]).toMatchObject({
+      consecutiveFailures: 3,
+      lastError: "getaddrinfo ENOTFOUND broken.example.com",
+    });
+    expect(body.feeds[0].nextFetchAt).toBe("2026-12-04T15:30:00.000Z");
+  });
 });
 
 function sessionFor(userId: string) {
