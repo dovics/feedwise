@@ -52,7 +52,8 @@ describe("FeedList unread badge", () => {
   });
 
   it("stays quiet when the server did not send a count", () => {
-    const { unreadCount: _omitted, ...withoutCount } = feed;
+    const { unreadCount, ...withoutCount } = feed;
+    void unreadCount;
     const { container } = renderList([withoutCount]);
 
     expect(container.querySelector("[data-feed-unread]")).toBeNull();
