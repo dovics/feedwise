@@ -133,6 +133,10 @@ model Item {
   /// preference vector or the priority score.
   bookmarked        Boolean         @default(false) @map("bookmarked")
   bookmarkedAt      DateTime?       @map("bookmarked_at")
+  /// Generated column over `title` + `description` only. Prisma cannot write
+  /// it (and must not): the expression lives in the migration. Excluding
+  /// `content` is deliberate — see docs/roadmap.md §3.
+  searchTsv         Unsupported("tsvector")? @default(dbgenerated("to_tsvector('simple'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || COALESCE(description, ''::text)))")) @map("search_tsv")
   ratings           ItemRating[]
   events            ItemEvent[]
   createdAt         DateTime        @default(now()) @map("created_at")
@@ -151,6 +155,9 @@ model Item {
   @@index([feedId, priorityScore])
   @@index([read, priorityScore])
   @@index([bookmarked, bookmarkedAt])
+  @@index([searchTsv], type: Gin)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_description_trgm_idx")
   @@map("item")
 }
 

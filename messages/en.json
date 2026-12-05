@@ -113,6 +113,8 @@
     "recommended": "For You",
     "search": {
       "placeholder": "Search...",
+      "history": "Recent searches",
+      "clearHistory": "Clear search history",
       "scope": {
         "all": "All",
         "title": "Title",

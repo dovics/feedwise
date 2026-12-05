@@ -129,18 +129,23 @@ describe("buildItemPageQuery", () => {
     );
   });
 
-  it("uses ILIKE for title / description scope like Prisma's insensitive contains", () => {
+  it("scopes a single column with ILIKE, like Prisma's insensitive contains", () => {
     const titleOnly = render(
       buildItemPageQuery(page({ searchQuery: "rust", searchScope: "title" })),
     );
     expect(titleOnly.sql).toContain('"item"."title" ILIKE ?');
     expect(titleOnly.sql).not.toContain('"item"."description" ILIKE');
     expect(titleOnly.values).toContain("%rust%");
+  });
 
+  it("routes the default scope through the search index instead of a double ILIKE", () => {
+    // R5: English goes to the generated `search_tsv` column (GIN index); the
+    // scope/token rules live in `lib/items/search.ts` and are covered there.
     const both = render(
       buildItemPageQuery(page({ searchQuery: "rust", searchScope: "all" })),
     );
-    expect(both.sql).toContain('"item"."title" ILIKE ? OR "item"."description" ILIKE ?');
+    expect(both.sql).toContain('"item"."search_tsv" @@ to_tsquery');
+    expect(both.sql).not.toContain("ILIKE");
   });
 
   it("excludes rows matching their own feed's title filter", () => {

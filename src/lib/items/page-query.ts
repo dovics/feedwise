@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { buildSearchClause } from "@/lib/items/search";
 
 /**
  * `prisma.item.findMany` cannot express a per-row regex (each feed carries its
@@ -69,29 +70,6 @@ function feedClause(feedIds: string[]): Prisma.Sql {
   return Prisma.sql`"item"."feed_id" IN (${values})`;
 }
 
-function searchClause(
-  searchQuery: string,
-  searchScope: ItemPageQuery["searchScope"],
-): Prisma.Sql | null {
-  // Mirrors Prisma's `contains` + `mode: "insensitive"` (ILIKE), including its
-  // literal `%` / `_` semantics, so the id query selects the same rows.
-  const like = `%${searchQuery}%`;
-  const titleMatch = Prisma.sql`"item"."title" ILIKE ${like}`;
-  const descriptionMatch = Prisma.sql`"item"."description" ILIKE ${like}`;
-
-  // An unrecognised scope used to spread zero conditions into the Prisma
-  // `where`, i.e. it searched nothing. Keep that so the two queries agree.
-  if (searchScope && searchScope !== "all" && searchScope !== "title" && searchScope !== "description") {
-    return null;
-  }
-
-  return searchScope === "title"
-    ? titleMatch
-    : searchScope === "description"
-      ? descriptionMatch
-      : Prisma.sql`(${titleMatch} OR ${descriptionMatch})`;
-}
-
 /** The list ordering, shared by the page query and the reader's neighbours. */
 function orderByClause(usePriority: boolean): Prisma.Sql {
   return usePriority
@@ -119,7 +97,10 @@ function whereClause(query: ItemListScope): Prisma.Sql {
   }
 
   if (query.searchQuery) {
-    const clause = searchClause(query.searchQuery, query.searchScope);
+    // Prisma's `contains` used to answer this with one `ILIKE '%q%'`. It now
+    // picks between the `tsvector` index and a trigram-backed `ILIKE` per
+    // query; the matching semantics live in `lib/items/search.ts`.
+    const clause = buildSearchClause(query.searchQuery, query.searchScope);
     // An unrecognised `scope` used to drop the search condition entirely.
     if (clause !== null) {
       conditions.push(clause);

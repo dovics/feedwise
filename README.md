@@ -40,6 +40,9 @@
 ### Advanced Features
 
 - Bookmarks ("save for later"), separate from the 👍/👎 rating signal
+- Search over title + summary, backed by a generated `tsvector` (GIN) for
+  Latin scripts and `pg_trgm` indexes for Chinese; recent searches are kept
+  in the browser
 - Scheduled auto-refresh with configurable intervals
 - OPML import/export for easy migration
 - Platform-wide configuration management
@@ -48,7 +51,6 @@
 ## 🚀 Planned Features
 
 - [ ] Read/unread status tracking
-- [ ] Full-text search
 
 ## 🐳 Background Worker & Deployment
 
