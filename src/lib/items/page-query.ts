@@ -32,6 +32,9 @@ export interface ItemPageQuery {
   skip: number;
 }
 
+/** Everything but the page window: the filters plus the ordering mode. */
+export type ItemListScope = Omit<ItemPageQuery, "limit" | "skip">;
+
 /** Rows whose title matches their own feed's filter are excluded. `NOT EXISTS`
  * keeps feeds without a filter, and lets Postgres evaluate the regex per row. */
 function titleFilterClause(titleFilters: TitleFilter[]): Prisma.Sql {
@@ -89,12 +92,22 @@ function searchClause(
       : Prisma.sql`(${titleMatch} OR ${descriptionMatch})`;
 }
 
-/**
- * `SELECT "item"."id" … ORDER BY … LIMIT … OFFSET …` for one page of the list.
- * `limit` is the caller's page size; the route asks for one extra id to derive
- * `hasMore`.
- */
-export function buildItemPageQuery(query: ItemPageQuery): Prisma.Sql {
+/** The list ordering, shared by the page query and the reader's neighbours. */
+function orderByClause(usePriority: boolean): Prisma.Sql {
+  return usePriority
+    ? Prisma.sql`ORDER BY "item"."priority_score" DESC, "item"."pub_date" DESC, "item"."id" DESC`
+    : Prisma.sql`ORDER BY "item"."pub_date" DESC, "item"."id" DESC`;
+}
+
+/** The exact reverse of [orderByClause], i.e. the order the reader walks. */
+function reverseOrderByClause(usePriority: boolean): Prisma.Sql {
+  return usePriority
+    ? Prisma.sql`ORDER BY "item"."priority_score" ASC, "item"."pub_date" ASC NULLS LAST, "item"."id" ASC`
+    : Prisma.sql`ORDER BY "item"."pub_date" ASC NULLS LAST, "item"."id" ASC`;
+}
+
+/** `WHERE` clause for the list filters — everything except the page window. */
+function whereClause(query: ItemListScope): Prisma.Sql {
   const conditions: Prisma.Sql[] = [feedClause(query.feedIds)];
 
   if (query.readStatus !== null) {
@@ -113,17 +126,111 @@ export function buildItemPageQuery(query: ItemPageQuery): Prisma.Sql {
     }
   }
 
-  const orderBy = query.usePriority
-    ? Prisma.sql`ORDER BY "item"."priority_score" DESC, "item"."pub_date" DESC, "item"."id" DESC`
-    : Prisma.sql`ORDER BY "item"."pub_date" DESC, "item"."id" DESC`;
+  return Prisma.sql`
+    WHERE ${Prisma.join(conditions, " AND ")}
+     ${titleFilterClause(query.titleFilters)}`;
+}
 
+/**
+ * `SELECT "item"."id" … ORDER BY … LIMIT … OFFSET …` for one page of the list.
+ * `limit` is the caller's page size; the route asks for one extra id to derive
+ * `hasMore`.
+ */
+export function buildItemPageQuery(query: ItemPageQuery): Prisma.Sql {
   return Prisma.sql`
     SELECT "item"."id"
       FROM "item"
-     WHERE ${Prisma.join(conditions, " AND ")}
-     ${titleFilterClause(query.titleFilters)}
-     ${orderBy}
+     ${whereClause(query)}
+     ${orderByClause(query.usePriority)}
      LIMIT ${query.limit}
     OFFSET ${query.skip}
+  `;
+}
+
+export type SiblingDirection = "next" | "prev";
+
+export interface ItemSiblingQuery extends ItemListScope {
+  /** The item the reader is showing; its ordering values are read in SQL so
+   * no JavaScript/Postgres date conversion can skew the comparison. */
+  cursorId: string;
+  direction: SiblingDirection;
+}
+
+/**
+ * Predicate "this row sits on the requested side of the cursor row" for the
+ * non-priority ordering `(pub_date DESC, id DESC)`.
+ *
+ * Postgres sorts NULLs *first* on `DESC`, so a date-less row precedes every
+ * dated row. That cannot be left to `NULL < date` (which is `NULL`, i.e.
+ * false): each direction spells out the null cases explicitly.
+ */
+function dateFilterClause(direction: SiblingDirection): Prisma.Sql {
+  return direction === "next"
+    ? Prisma.sql`(
+        ("current_item"."pub_date" IS NULL AND "item"."pub_date" IS NOT NULL)
+        OR "item"."pub_date" < "current_item"."pub_date"
+      )`
+    : Prisma.sql`(
+        ("current_item"."pub_date" IS NOT NULL AND "item"."pub_date" IS NULL)
+        OR "item"."pub_date" > "current_item"."pub_date"
+      )`;
+}
+
+/** Predicate "this row sits on the requested side of the cursor row". */
+function siblingFilterClause(
+  usePriority: boolean,
+  direction: SiblingDirection,
+): Prisma.Sql {
+  const comparison = Prisma.raw(direction === "next" ? "<" : ">");
+
+  const sameKeyDifferentId = Prisma.sql`
+    "item"."pub_date" IS NOT DISTINCT FROM "current_item"."pub_date"
+    AND "item"."id" ${comparison} "current_item"."id"`;
+
+  const dateTerm = Prisma.sql`((${dateFilterClause(direction)}) OR (${sameKeyDifferentId}))`;
+
+  if (!usePriority) {
+    return dateTerm;
+  }
+
+  // `priority_score` is NOT NULL, so its comparison has no null cases.
+  return Prisma.sql`(
+    "item"."priority_score" ${comparison} "current_item"."priority_score"
+    OR (
+      "item"."priority_score" = "current_item"."priority_score"
+      AND ${dateTerm}
+    )
+  )`;
+}
+
+/**
+ * The id immediately before or after `cursorId` in the list sequence, using
+ * the same filters and ordering as [buildItemPageQuery]. Returns no rows when
+ * the cursor sits at that boundary (or is not visible to the user at all).
+ *
+ * The neighbour is the *closest* row on that side. `prev` explores the rows
+ * before the cursor, so it walks the explicit reverse order — whose null
+ * placement (`NULLS LAST` on `ASC`) mirrors the list's `DESC`; `next` explores
+ * the rows after it and keeps the list order.
+ */
+export function buildItemSiblingQuery(query: ItemSiblingQuery): Prisma.Sql {
+  const { cursorId, direction, ...scope } = query;
+  const orderBy =
+    direction === "next"
+      ? orderByClause(scope.usePriority)
+      : reverseOrderByClause(scope.usePriority);
+
+  return Prisma.sql`
+    WITH "current_item" AS (
+      SELECT "id", "priority_score", "pub_date"
+        FROM "item"
+       WHERE "item"."id" = ${cursorId}
+    )
+    SELECT "item"."id"
+      FROM "item", "current_item"
+     ${whereClause(scope)}
+       AND ${siblingFilterClause(scope.usePriority, direction)}
+     ${orderBy}
+     LIMIT 1
   `;
 }

@@ -3,14 +3,12 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { getSyncConfig } from "@/lib/sync/config";
-import { buildItemPageQuery, type TitleFilter } from "@/lib/items/page-query";
-import { buildTeaserHtml } from "@/lib/reader-html";
+import { buildItemPageQuery } from "@/lib/items/page-query";
 import {
   isInvalidRegularExpressionError,
-  isPostgresPatternSupported,
-  translateTitleFilterToPostgres,
-} from "@/lib/items/title-filter";
+  resolveListFilters,
+} from "@/lib/items/list-filters";
+import { buildTeaserHtml } from "@/lib/reader-html";
 
 const DEFAULT_LIMIT = 20;
 
@@ -18,51 +16,6 @@ const DEFAULT_LIMIT = 20;
 function parsePageParam(raw: string | null, fallback: number): number {
   const value = parseInt(raw ?? "", 10);
   return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-/**
- * Compiles a feed's JavaScript title filter into the Postgres pattern used by
- * the list query. Invalid regexes — rejected by JavaScript or by Postgres — are
- * ignored with a warning, matching how the sync pipeline treats them.
- */
-async function compileTitleFilter(
-  feed: { id: string; titleFilter: string | null },
-  userId: string,
-): Promise<string | null> {
-  const pattern = feed.titleFilter;
-  if (!pattern) {
-    return null;
-  }
-
-  try {
-    new RegExp(pattern, "i");
-  } catch (error) {
-    logger.warn(
-      "Invalid regex filter for feed",
-      { userId, feedId: feed.id, titleFilter: pattern },
-      error as Error,
-    );
-    return null;
-  }
-
-  const translation = translateTitleFilterToPostgres(pattern);
-  if (!translation.supported) {
-    logger.warn(
-      "Title filter uses a regex construct that cannot run on Postgres; ignoring it",
-      { userId, feedId: feed.id, titleFilter: pattern, reason: translation.reason },
-    );
-    return null;
-  }
-
-  if (!(await isPostgresPatternSupported(translation.pattern))) {
-    logger.warn(
-      "Title filter cannot run on the database regex engine; ignoring it",
-      { userId, feedId: feed.id, titleFilter: pattern },
-    );
-    return null;
-  }
-
-  return translation.pattern;
 }
 
 export async function GET(req: NextRequest) {
@@ -80,63 +33,33 @@ export async function GET(req: NextRequest) {
     userId = session.user.id;
 
     const searchParams = req.nextUrl.searchParams;
-    const feedId = searchParams.get("feedId");
-    const tag = searchParams.get("tag");
-    const readStatus = searchParams.get("read");
-    const bookmarkedParam = searchParams.get("bookmarked");
-    const searchQuery = searchParams.get("q");
-    const searchScope = searchParams.get("scope") as "all" | "title" | "description" | null;
-    const sort = searchParams.get("sort");
     const page = parsePageParam(searchParams.get("page"), 1);
     const limit = parsePageParam(searchParams.get("limit"), DEFAULT_LIMIT);
 
-    // Priority ordering is only meaningful while scoring is enabled; disabling
-    // it forces the plain reverse-chronological order regardless of `sort`.
-    const scoring = await getSyncConfig();
-    const usePriority = sort !== "time" && scoring.scoringEnabled;
-
-    logger.logApiRequestStart('GET', '/api/items', userId, { feedId, tag, readStatus, searchQuery, searchScope, sort, page, limit });
-
-    const skip = (page - 1) * limit;
-
-    // 获取订阅源信息以应用过滤器
-    const feeds = await prisma.feed.findMany({
-      where: {
-        userId: session.user.id,
-        ...(feedId && { id: feedId }),
-        ...(tag && { tags: { has: tag } })
-      },
-      select: {
-        id: true,
-        titleFilter: true
-      }
+    logger.logApiRequestStart('GET', '/api/items', userId, {
+      feedId: searchParams.get("feedId"),
+      tag: searchParams.get("tag"),
+      readStatus: searchParams.get("read"),
+      searchQuery: searchParams.get("q"),
+      searchScope: searchParams.get("scope"),
+      sort: searchParams.get("sort"),
+      page,
+      limit,
     });
 
-    const feedIds = feeds.map(f => f.id);
-    // Filters run one probe each (cached afterwards), so probe in parallel
-    // rather than adding a round trip per filtered feed to first paint.
-    const compiled = await Promise.all(
-      feeds.map(async (feed) => {
-        const pattern = await compileTitleFilter(feed, session.user.id);
-        return pattern === null ? null : { feedId: feed.id, pattern };
-      }),
-    );
-    const titleFilters: TitleFilter[] = compiled.filter(
-      (filter): filter is TitleFilter => filter !== null,
-    );
+    // Shared with the reader's sibling lookup, so both walk one sequence.
+    const filters = await resolveListFilters(userId, searchParams);
+    const { titleFilters } = filters;
+
+    const skip = (page - 1) * limit;
 
     // The title filter varies per feed, which Prisma's query builder cannot
     // express: select the page's ids with raw SQL *after* filtering, then
     // hydrate them. Asking for one extra row yields `hasMore` without a COUNT.
-    const pageQuery = (filters: TitleFilter[]) =>
+    const pageQuery = (activeFilters: typeof titleFilters) =>
       buildItemPageQuery({
-        feedIds,
-        titleFilters: filters,
-        readStatus: readStatus === null ? null : readStatus === "true",
-        bookmarked: bookmarkedParam === null ? null : bookmarkedParam === "true",
-        searchQuery,
-        searchScope,
-        usePriority,
+        ...filters,
+        titleFilters: activeFilters,
         limit: limit + 1,
         skip,
       });

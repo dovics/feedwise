@@ -18,7 +18,12 @@ const item = {
 // A stable function identity matters: the page's load effect depends on `t`,
 // and a fresh closure per render would re-run the effect forever.
 const t = (key: string) => key;
-vi.mock("next-intl", () => ({ useTranslations: () => t }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => t,
+  useFormatter: () => ({
+    dateTime: (date: Date) => date.toISOString(),
+  }),
+}));
 // Stable identities for the same reason: the load effect depends on both.
 const session = { data: { user: { id: "u1" } }, status: "authenticated" };
 vi.mock("next-auth/react", () => ({ useSession: () => session }));

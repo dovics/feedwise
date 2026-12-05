@@ -16,6 +16,7 @@ import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
 import { createSSEParser } from "@/lib/client/sse-parser";
+import { saveListContext } from "@/lib/client/list-context";
 import {
   createStreamState,
   finalizeStream,
@@ -259,7 +260,20 @@ export function HomePage() {
     if (item) {
       sessionStorage.setItem(`feedwise_item_${itemId}`, JSON.stringify(item));
     }
-  }, [selectedFeedId, selectedTag, readStatusFilter, bookmarkedOnly, items]);
+
+    // The reader resolves its prev/next against this list, so it needs the
+    // same filters and sort the user is looking at right now.
+    saveListContext({
+      source: "items",
+      feedId: selectedFeedId,
+      tag: selectedTag,
+      readStatus: readStatusFilter,
+      bookmarkedOnly,
+      searchQuery,
+      searchScope,
+      sort,
+    });
+  }, [selectedFeedId, selectedTag, readStatusFilter, bookmarkedOnly, items, searchQuery, searchScope, sort]);
 
   const handleRateItem = useCallback(async (
     itemId: string,

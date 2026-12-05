@@ -16,7 +16,12 @@ const item = {
 };
 
 const t = (key: string) => key;
-vi.mock("next-intl", () => ({ useTranslations: () => t }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => t,
+  useFormatter: () => ({
+    dateTime: (date: Date) => date.toISOString(),
+  }),
+}));
 const session = { data: { user: { id: "u1" } }, status: "authenticated" };
 vi.mock("next-auth/react", () => ({ useSession: () => session }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));

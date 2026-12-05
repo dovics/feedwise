@@ -2,6 +2,8 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+
 import { PalettePicker } from "@/components/PalettePicker";
 
 afterEach(cleanup);

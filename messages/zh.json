@@ -267,7 +267,20 @@
     "reset": "重置默认",
     "save": "保存设置",
     "saving": "保存中...",
-    "saved": "已保存"
+    "saved": "已保存",
+    "settingsSaved": "设置已保存",
+    "settingsSaveFailed": "保存失败，请重试",
+    "settingsNetworkError": "网络错误，请重试",
+    "from": "来自: {feed}",
+    "publishedAt": "发布时间: {date}",
+    "viewOriginal": "在原网站查看 →",
+    "previous": "上一篇",
+    "next": "下一篇",
+    "articleNav": "文章导航",
+    "backToList": "返回列表",
+    "boundary": "已经是{edge}了",
+    "edgeFirst": "第一篇",
+    "edgeLast": "最后一篇"
   },
   "errors": {
     "required": "此字段为必填项",

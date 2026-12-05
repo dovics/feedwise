@@ -4,12 +4,17 @@ import { useCallback, useEffect, useRef, useState, use } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ReaderContent } from "@/components/ReaderContent";
+import { ReaderContent, type ReaderNavigation } from "@/components/ReaderContent";
 import { ReaderSettings } from "@/components/ReaderSettings";
 import { RatingButtons } from "@/components/RatingButtons";
 import { BookmarkButton } from "@/components/BookmarkButton";
 import { useThemeSettings } from "@/components/ThemeProvider";
 import { reportItemEvent } from "@/lib/client/item-events";
+import {
+  loadListContext,
+  siblingsUrl,
+  type StoredListContext,
+} from "@/lib/client/list-context";
 
 interface Item {
   id: string;
@@ -36,6 +41,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
   const t = useTranslations();
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
+  const tReader = useTranslations('reader');
   const { settings } = useThemeSettings();
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +49,14 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
   const [error, setError] = useState("");
   // Guards the one-shot open signals against React StrictMode double effects.
   const openRecordedRef = useRef(false);
+  // The list this article was opened from. Read once: it is written by the
+  // list page right before navigating, so it cannot change mid-article.
+  const [listContext, setListContext] = useState<StoredListContext | null>(null);
+  const [neighbours, setNeighbours] = useState<{
+    prevId: string | null;
+    nextId: string | null;
+  } | null>(null);
+  const [neighboursLoading, setNeighboursLoading] = useState(true);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -51,6 +65,80 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
   }, [status, router]);
 
   useEffect(() => {
+    setListContext(loadListContext());
+  }, []);
+
+  // Resolve the neighbours once the list context is known: this is what turns
+  // "the list I came from" into concrete prev/next ids.
+  useEffect(() => {
+    if (!listContext || !id) {
+      // Without a stored list there is no sequence to walk; enable nothing.
+      setNeighboursLoading(false);
+      return;
+    }
+
+    if (listContext.source !== "items") {
+      // `/api/items/recommended` has its own ordering and window, so there is
+      // no sibling sequence to resolve. Disable the controls instead of
+      // pretending the recommendation list is the main one.
+      setNeighbours({ prevId: null, nextId: null });
+      setNeighboursLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    setNeighboursLoading(true);
+
+    fetch(siblingsUrl(id, listContext), { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Siblings request failed: ${res.status}`);
+        }
+        const data = (await res.json()) as { prevId: string | null; nextId: string | null };
+        if (!cancelled) {
+          setNeighbours({ prevId: data.prevId ?? null, nextId: data.nextId ?? null });
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled || (error as { name?: string })?.name === "AbortError") {
+          return;
+        }
+        // Neighbour resolution is an enhancement: failing it must leave the
+        // article readable, just without the ‹ / › controls.
+        console.error("Failed to resolve neighbouring items:", error);
+        setNeighbours({ prevId: null, nextId: null });
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setNeighboursLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [id, listContext]);
+
+  // Walking with j/k pushes a new `[id]` onto the same mounted page, so the
+  // per-article state has to be cleared before the new article loads —
+  // otherwise the previous body stays on screen and the one-shot open signals
+  // below never fire again for the new item.
+  useEffect(() => {
+    openRecordedRef.current = false;
+    setItem(null);
+    setError("");
+    setLoading(true);
+    setNeighbours(null);
+    setNeighboursLoading(true);
+  }, [id]);
+
+  useEffect(() => {
+    // `j` can outrun the previous response; a superseded request must not
+    // paint the article the user already navigated away from.
+    let cancelled = false;
+
     const fetchItem = async () => {
       // Paint the list's cached copy first so the reader opens instantly. That
       // copy comes from a list endpoint which omits `content`, so the detail
@@ -64,18 +152,25 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
           // The list cache carries a server-sanitized teaser, not the full
           // body; use it for the fast paint and let the detail request below
           // replace it with the complete article.
-          setItem({ ...parsed, contentHtml: parsed.teaserHtml ?? "" });
-          setLoading(false);
-          paintedFromCache = true;
+          if (!cancelled) {
+            setItem({ ...parsed, contentHtml: parsed.teaserHtml ?? "" });
+            setLoading(false);
+            paintedFromCache = true;
+          }
         } catch {
           // Corrupt cache entry: fall through to the network path.
         }
-        // 清除缓存，避免旧数据残留
+        // Drop the cache entry: the detail request below replaces it with the
+        // full article, and a stale teaser must not survive a later visit.
         sessionStorage.removeItem(`feedwise_item_${id}`);
       }
 
       try {
         const res = await fetch(`/api/items/${id}`);
+
+        if (cancelled) {
+          return;
+        }
 
         if (!res.ok) {
           if (paintedFromCache) {
@@ -92,20 +187,28 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
         }
 
         const data = await res.json();
-        setItem(data.item);
+        if (!cancelled) {
+          setItem(data.item);
+        }
       } catch (error) {
         console.error("Failed to fetch item:", error);
-        if (!paintedFromCache) {
+        if (!cancelled && !paintedFromCache) {
           setError(t('reader.errorLoading') || "Failed to load article");
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     if (session?.user) {
       fetchItem();
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, session, t]);
 
   // Once the item is available, record that the reader was opened and mark the
@@ -177,6 +280,94 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
     }
   }, [item]);
 
+  /**
+   * Walks to the neighbour in the list the article was opened from. The new
+   * id is a route segment, so pushing it re-renders this page for the new
+   * article; the list context stays in `sessionStorage`, which keeps the walk
+   * anchored to the same sequence.
+   */
+  const openSibling = useCallback((siblingId: string | null) => {
+    if (!siblingId) return;
+    // Cache pruning and scroll restoration are not needed here: the reader is
+    // scrolled to the top anyway, and an id missing from the cache simply
+    // falls back to the detail request.
+    router.push(`/reader/${siblingId}`);
+  }, [router]);
+
+  const handlePrevious = useCallback(() => {
+    openSibling(neighbours?.prevId ?? null);
+  }, [openSibling, neighbours]);
+
+  const handleNext = useCallback(() => {
+    openSibling(neighbours?.nextId ?? null);
+  }, [openSibling, neighbours]);
+
+  /**
+   * Reader shortcuts: `j` next, `k` previous, `b` bookmark, `Escape` back to
+   * the list.
+   *
+   * Keys are ignored while any text field has focus — otherwise typing a `j`
+   * into the search box (or a contenteditable) would navigate away — and while
+   * a modifier is held so browser shortcuts keep working. `b` is omitted when
+   * the page has no item to bookmark.
+   */
+  useEffect(() => {
+    const isTextEntry = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) {
+        return false;
+      }
+      const tag = target.tagName.toLowerCase();
+      return (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        target.isContentEditable
+      );
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (isTextEntry(event.target)) {
+        return;
+      }
+
+      switch (event.key) {
+        case "j":
+          event.preventDefault();
+          handleNext();
+          break;
+        case "k":
+          event.preventDefault();
+          handlePrevious();
+          break;
+        case "Escape":
+          event.preventDefault();
+          router.push("/");
+          break;
+        case "b":
+          if (!item) return;
+          event.preventDefault();
+          void handleBookmark(!(item.bookmarked ?? false));
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleNext, handlePrevious, handleBookmark, item, router]);
+
+  const navigation: ReaderNavigation = {
+    prevId: neighbours?.prevId ?? null,
+    nextId: neighbours?.nextId ?? null,
+    loading: neighboursLoading,
+    onPrevious: handlePrevious,
+    onNext: handleNext,
+  };
+
   if (status === "loading" || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-theme-background">
@@ -228,12 +419,14 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
           <div className="flex items-center gap-4">
             <button
               onClick={() => router.push("/")}
+              aria-keyshortcuts="Escape"
+              title={`${tReader('backToList')} (Esc)`}
               className="text-theme-secondary hover:text-theme-primary flex items-center gap-2"
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
-              {tCommon('back')}
+              {tReader('backToList')}
             </button>
             <span className="text-theme-primary font-medium">{tNav('title')}</span>
           </div>
@@ -260,7 +453,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
       <div
         className="pt-20"
         onClickCapture={(event) => {
-          // ReaderContent owns the "在原网站查看" anchor. Rather than reaching
+          // ReaderContent owns the "view original" anchor. Rather than reaching
           // into that component, report the click here through event
           // delegation so the OPEN_EXTERNAL signal still fires.
           const target = event.target as Element | null;
@@ -277,6 +470,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
           feedTitle={item.feed.title}
           pubDate={item.pubDate}
           settings={settings}
+          navigation={navigation}
         />
       </div>
 

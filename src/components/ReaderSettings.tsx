@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { useThemeSettings } from "@/components/ThemeProvider";
 import { FONT_FAMILIES, DEFAULT_READING_SETTINGS, ThemeSettings } from "@/types/reader";
 import { PalettePicker } from "@/components/PalettePicker";
@@ -11,10 +12,13 @@ interface ReaderSettingsProps {
 }
 
 export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
+  const t = useTranslations("reader");
   const { settings: currentSettings, updateSettings } = useThemeSettings();
   const [localSettings, setLocalSettings] = useState<ThemeSettings>(DEFAULT_READING_SETTINGS);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // Store a message key, not a string: the text must follow a locale switch
+  // that happens while the toast is still visible.
+  const [message, setMessage] = useState<{ type: "success" | "error"; key: string } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -35,13 +39,13 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
       if (res.ok) {
         updateSettings(localSettings);
-        setMessage({ type: "success", text: "设置已保存" });
+        setMessage({ type: "success", key: "settingsSaved" });
         setTimeout(() => setMessage(null), 2000);
       } else {
-        setMessage({ type: "error", text: "保存失败，请重试" });
+        setMessage({ type: "error", key: "settingsSaveFailed" });
       }
-    } catch (error) {
-      setMessage({ type: "error", text: "网络错误，请重试" });
+    } catch {
+      setMessage({ type: "error", key: "settingsNetworkError" });
     } finally {
       setSaving(false);
     }
@@ -59,7 +63,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-theme-surface rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-theme-surface border-b border-theme px-6 py-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-theme-primary">主题设置</h2>
+          <h2 className="text-xl font-semibold text-theme-primary">{t("settings")}</h2>
           <button
             onClick={onClose}
             className="text-theme-secondary hover:text-theme-primary"
@@ -73,7 +77,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
         <div className="p-6 space-y-6">
           <div>
             <label className="block text-sm font-medium text-theme-primary mb-2">
-              字体大小: {localSettings.fontSize}px
+              {t("fontSize")}: {localSettings.fontSize}px
             </label>
             <input
               type="range"
@@ -93,7 +97,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
           <div>
             <label className="block text-sm font-medium text-theme-primary mb-2">
-              行间距: {localSettings.lineHeight}
+              {t("lineHeight")}: {localSettings.lineHeight}
             </label>
             <input
               type="range"
@@ -114,7 +118,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
           <div>
             <label className="block text-sm font-medium text-theme-primary mb-2">
-              字体选择
+              {t("fontFamily")}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {FONT_FAMILIES.map((font) => (
@@ -142,7 +146,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
           <div>
             <label className="block text-sm font-medium text-theme-primary mb-2">
-              配色方案
+              {t("colorScheme")}
             </label>
             <PalettePicker
               value={localSettings.themeId}
@@ -159,13 +163,13 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
           <div>
             <label className="block text-sm font-medium text-theme-primary mb-2">
-              自定义颜色
+              {t("customColors")}
             </label>
 
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-theme-primary mb-2">
-                  背景颜色
+                  {t("backgroundColor")}
                 </label>
                 <div className="flex items-center gap-4">
                   <input
@@ -190,7 +194,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
 
               <div>
                 <label className="block text-sm font-medium text-theme-primary mb-2">
-                  文本颜色
+                  {t("textColor")}
                 </label>
                 <div className="flex items-center gap-4">
                   <input
@@ -221,14 +225,14 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
                 onClick={handleReset}
                 className="px-4 py-2 text-theme-primary bg-theme-surface hover:bg-theme-surface/80 rounded-md transition-colors"
               >
-                重置默认
+                {t("reset")}
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving}
                 className="flex-1 px-4 py-2 text-white bg-accent hover:bg-opacity-80 rounded-md transition-colors disabled:opacity-50"
               >
-                {saving ? "保存中..." : "保存设置"}
+                {saving ? t("saving") : t("save")}
               </button>
             </div>
           </div>
@@ -241,7 +245,7 @@ export function ReaderSettings({ isOpen, onClose }: ReaderSettingsProps) {
                   : "bg-danger-bg text-danger"
               }`}
             >
-              {message.text}
+              {t(message.key)}
             </div>
           )}
         </div>

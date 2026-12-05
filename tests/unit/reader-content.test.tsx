@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { ReaderContent } from "@/components/ReaderContent";
 import { DEFAULT_READING_SETTINGS } from "@/types/reader";
@@ -14,6 +14,17 @@ const baseProps = {
   pubDate: "2026-01-02T00:00:00Z",
   settings: { ...DEFAULT_READING_SETTINGS, fontSize: 18, lineHeight: 1.9 },
 };
+
+// `ReaderContent` formats dates through next-intl so they follow the locale.
+// jsdom has no NextIntlClientProvider, so the formatter is stubbed with a
+// deterministic, locale-tagged output.
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
+    values ? `${key}(${JSON.stringify(values)})` : key,
+  useFormatter: () => ({
+    dateTime: (date: Date) => `formatted:${date.toISOString()}`,
+  }),
+}));
 
 /**
  * `html` arrives already sanitized (the API builds it server-side). These tests
@@ -63,6 +74,30 @@ describe("ReaderContent", () => {
     );
 
     expect(container.querySelector('a[href="https://example.com/a"]')).not.toBeNull();
+  });
+
+  it("paints the nav controls in the reading theme's text color", () => {
+    // The article shell sets its own background, so theme-colored buttons
+    // would be invisible on a light palette.
+    const navigation = {
+      prevId: "a",
+      nextId: "b",
+      loading: false,
+      onPrevious: () => {},
+      onNext: () => {},
+    };
+    const { container } = render(
+      <ReaderContent {...baseProps} html="<p>x</p>" navigation={navigation} />,
+    );
+
+    const next = container.querySelector<HTMLElement>('[data-reader-nav="next"]');
+    expect(next).not.toBeNull();
+    expect(next).toHaveStyle({ color: baseProps.settings.textColor });
+  });
+
+  it("omits the navigation entirely when no list context was resolved", () => {
+    const { container } = render(<ReaderContent {...baseProps} html="<p>x</p>" />);
+    expect(container.querySelector("[data-reader-nav]")).toBeNull();
   });
 
   it("omits the source link when the item has none", () => {

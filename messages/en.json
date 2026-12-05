@@ -267,7 +267,20 @@
     "reset": "Reset to Default",
     "save": "Save Settings",
     "saving": "Saving...",
-    "saved": "Saved"
+    "saved": "Saved",
+    "settingsSaved": "Settings saved",
+    "settingsSaveFailed": "Failed to save. Please try again.",
+    "settingsNetworkError": "Network error. Please try again.",
+    "from": "From: {feed}",
+    "publishedAt": "Published: {date}",
+    "viewOriginal": "View original →",
+    "previous": "Previous",
+    "next": "Next",
+    "articleNav": "Article navigation",
+    "backToList": "Back to list",
+    "boundary": "This is the {edge}",
+    "edgeFirst": "first article",
+    "edgeLast": "last article"
   },
   "errors": {
     "required": "This field is required",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { PALETTES } from "@/lib/themes/palettes";
 
 interface PalettePickerProps {
@@ -8,8 +9,10 @@ interface PalettePickerProps {
 }
 
 export function PalettePicker({ value, onChange }: PalettePickerProps) {
+  const t = useTranslations("reader");
+
   return (
-    <div role="radiogroup" aria-label="配色方案" className="grid grid-cols-2 gap-2">
+    <div role="radiogroup" aria-label={t("colorScheme")} className="grid grid-cols-2 gap-2">
       {PALETTES.map((palette) => {
         const selected = value === palette.id;
         const swatches = [

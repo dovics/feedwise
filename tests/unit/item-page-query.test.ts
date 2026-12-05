@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import {
   buildItemPageQuery,
+  buildItemSiblingQuery,
   type ItemPageQuery,
+  type ItemSiblingQuery,
 } from "@/lib/items/page-query";
 import { translateTitleFilterToPostgres } from "@/lib/items/title-filter";
 
@@ -168,5 +170,113 @@ describe("buildItemPageQuery", () => {
 
   it("omits the NOT EXISTS clause when no feed has a filter", () => {
     expect(render(buildItemPageQuery(page())).sql).not.toContain("NOT EXISTS");
+  });
+});
+
+describe("buildItemSiblingQuery", () => {
+  function sibling(overrides: Partial<ItemSiblingQuery> = {}): ItemSiblingQuery {
+    return {
+      feedIds: ["f1"],
+      titleFilters: [],
+      readStatus: null,
+      bookmarked: null,
+      searchQuery: null,
+      searchScope: null,
+      usePriority: true,
+      cursorId: "cursor-1",
+      direction: "next",
+      ...overrides,
+    };
+  }
+
+  it("reads the cursor row's ordering values from the table, not from JS", () => {
+    const { sql, values } = render(buildItemSiblingQuery(sibling()));
+    expect(sql).toContain(
+      'WITH "current_item" AS ( SELECT "id", "priority_score", "pub_date" FROM "item"',
+    );
+    expect(sql).toContain('WHERE "item"."id" = ?');
+    expect(values).toContain("cursor-1");
+  });
+
+  it("takes the first row after the cursor, in list order", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ direction: "next" })));
+    expect(sql).toContain(
+      'ORDER BY "item"."priority_score" DESC, "item"."pub_date" DESC, "item"."id" DESC LIMIT 1',
+    );
+  });
+
+  it("takes the closest row before the cursor by scanning the reverse order", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ direction: "prev" })));
+    expect(sql).toContain(
+      'ORDER BY "item"."priority_score" ASC, "item"."pub_date" ASC NULLS LAST, "item"."id" ASC LIMIT 1',
+    );
+  });
+
+  it("compares priority, then date, then id as the tiebreaker", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ direction: "next" })));
+    expect(sql).toContain(
+      '"item"."priority_score" < "current_item"."priority_score"',
+    );
+    expect(sql).toContain('"item"."priority_score" = "current_item"."priority_score"');
+    expect(sql).toContain('"item"."id" < "current_item"."id"');
+  });
+
+  it("flips every comparison for the previous direction", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ direction: "prev" })));
+    expect(sql).toContain('"item"."priority_score" > "current_item"."priority_score"');
+    expect(sql).toContain('"item"."id" > "current_item"."id"');
+  });
+
+  it("spells out the null-date cases instead of relying on NULL comparisons", () => {
+    // Postgres sorts NULLs first on DESC and the reverse ASC uses NULLS LAST:
+    // a null cursor or a null row has to be classified explicitly.
+    const next = render(buildItemSiblingQuery(sibling({ direction: "next" }))).sql;
+    expect(next).toContain(
+      '"current_item"."pub_date" IS NULL AND "item"."pub_date" IS NOT NULL',
+    );
+
+    const prev = render(buildItemSiblingQuery(sibling({ direction: "prev" }))).sql;
+    expect(prev).toContain(
+      '"current_item"."pub_date" IS NOT NULL AND "item"."pub_date" IS NULL',
+    );
+
+    for (const sql of [next, prev]) {
+      expect(sql).toContain(
+        '"item"."pub_date" IS NOT DISTINCT FROM "current_item"."pub_date"',
+      );
+    }
+  });
+
+  it("drops priority from the comparison when scoring is disabled", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ usePriority: false })));
+    expect(sql).not.toContain("priority_score <");
+    expect(sql).toContain('"item"."pub_date" < "current_item"."pub_date"');
+  });
+
+  it("applies the same filters as the page query", () => {
+    const { sql, values } = render(
+      buildItemSiblingQuery(
+        sibling({
+          feedIds: ["f1", "f2"],
+          readStatus: false,
+          bookmarked: true,
+          searchQuery: "rust",
+          searchScope: "title",
+          titleFilters: [{ feedId: "f1", pattern: "(?p)spam" }],
+        }),
+      ),
+    );
+    expect(sql).toContain('"item"."read" = ?');
+    expect(sql).toContain('"item"."bookmarked" = ?');
+    expect(sql).toContain('"item"."title" ILIKE ?');
+    expect(sql).toContain("NOT EXISTS");
+    expect(values).toContain(false);
+    expect(values).toContain(true);
+    expect(values).toContain("%rust%");
+  });
+
+  it("matches nothing when the user has no feeds", () => {
+    const { sql } = render(buildItemSiblingQuery(sibling({ feedIds: [] })));
+    expect(sql).toContain("WHERE FALSE");
   });
 });

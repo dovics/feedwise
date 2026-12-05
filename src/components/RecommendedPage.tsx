@@ -9,6 +9,10 @@ import { UserMenu } from "@/components/UserMenu";
 import { Sidebar } from "@/components/Sidebar";
 import { ItemList } from "@/components/ItemList";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
+import {
+  DEFAULT_LIST_CONTEXT,
+  saveListContext,
+} from "@/lib/client/list-context";
 import { Item } from "@/types/item";
 
 interface RecommendedResponse {
@@ -71,6 +75,12 @@ export function RecommendedPage() {
     if (item) {
       sessionStorage.setItem(`feedwise_item_${itemId}`, JSON.stringify(item));
     }
+
+    // Recommendations are ordered by a scoring window, not by the list route's
+    // query string, so the reader gets a context it knows not to walk. It
+    // still overwrites any older main-list context, or the reader would follow
+    // a sequence the user is no longer looking at.
+    saveListContext({ ...DEFAULT_LIST_CONTEXT, source: "recommended" });
   }, [items]);
 
   const handleMarkAsRead = useCallback(async (
