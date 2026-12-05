@@ -1,55 +1,65 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { useTranslations, useLocale } from "next-intl";
 import ReactMarkdown from "react-markdown";
 import { useThemeSettings } from "@/components/ThemeProvider";
-
-interface DailySummaryData {
-  id: string;
-  date: string;
-  content: string;
-  language: string;
-  itemCount: number;
-  articleMap?: { [key: number]: string } | null;
-}
+import { formatSummaryDateLabel } from "@/lib/summary-date";
+import type { SummaryRecord } from "@/types/summary";
 
 interface DailySummaryProps {
-  summary: DailySummaryData | null;
+  summary: SummaryRecord | null;
   loading: boolean;
   error?: string | null;
   onRefresh: () => void;
   onRegenerate?: () => void;
   streamingContent?: string;
   isStreaming?: boolean;
+  /**
+   * Link to the history page. When set the card renders even before today's
+   * summary exists, so the archive stays reachable.
+   */
+  historyHref?: string;
+  /**
+   * Whether the initial "is there a summary for today?" probe has finished.
+   * Gates the empty-state copy so the card does not flash "not generated yet"
+   * before the answer is known. Defaults to true for callers that always pass
+   * a final `summary`.
+   */
+  checked?: boolean;
 }
 
 // Helper function to extract text content from ReactMarkdown children
 function extractText(children: React.ReactNode): string {
   if (children === null || children === undefined) {
-    return '';
+    return "";
   }
-  if (typeof children === 'string') {
+  if (typeof children === "string") {
     return children;
   }
-  if (typeof children === 'number') {
+  if (typeof children === "number") {
     return String(children);
   }
   if (Array.isArray(children)) {
-    return children.map(extractText).join('');
+    return children.map(extractText).join("");
   }
-  if (typeof children === 'object') {
+  if (typeof children === "object") {
     // React element - try to get props.children
-    const element = children as any;
+    const element = children as { props?: { children?: React.ReactNode } };
     if (element.props && element.props.children !== undefined) {
       return extractText(element.props.children);
     }
   }
-  return '';
+  return "";
 }
 
 // Helper function to render text with article references as links
-function renderTextWithLinks(text: string, articleMap: { [key: number]: string } | null | undefined): React.ReactNode {
+function renderTextWithLinks(
+  text: string,
+  articleMap: { [key: number]: string } | null | undefined,
+  tSummary: ReturnType<typeof useTranslations>,
+): React.ReactNode {
   if (!articleMap || !text.match(/\[\d+\]/g)) {
     return text;
   }
@@ -68,7 +78,7 @@ function renderTextWithLinks(text: string, articleMap: { [key: number]: string }
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent hover:text-accent/80 hover:underline text-xs font-medium"
-              title={`点击查看文章 ${refNumber}`}
+              title={tSummary("articleLinkTitle", { number: refNumber })}
             >
               [{refNumber}]
             </a>
@@ -80,26 +90,93 @@ function renderTextWithLinks(text: string, articleMap: { [key: number]: string }
   });
 }
 
-export function DailySummary({ summary, loading, error, onRefresh, onRegenerate, streamingContent, isStreaming }: DailySummaryProps) {
-  const tSummary = useTranslations('summary');
+// react-markdown hands every component an AST `node`; spreading it onto a DOM
+// element would leak a non-standard attribute. Drop it, keep the rest.
+function withoutNode<T extends { node?: unknown }>(props: T): Omit<T, "node"> {
+  const { node, ...rest } = props;
+  void node;
+  return rest;
+}
+
+/**
+ * The Markdown body of a summary, with `[1]` citations resolved through
+ * `articleMap`. Shared by the home-page card, the streaming view and the
+ * history page so there is exactly one renderer.
+ */
+export function SummaryContent({
+  content,
+  articleMap,
+  fontFamily,
+}: {
+  content: string;
+  articleMap?: { [key: number]: string } | null;
+  fontFamily?: string;
+}) {
+  const tSummary = useTranslations("summary");
+
+  return (
+    <div
+      data-summary-body
+      className="max-w-none"
+      style={fontFamily ? { fontFamily } : undefined}
+    >
+      <ReactMarkdown
+        components={{
+          h2: (props) => (
+            <h2
+              className="text-lg font-bold text-theme-primary mt-4 mb-2 first:mt-0"
+              {...withoutNode(props)}
+            />
+          ),
+          h3: (props) => (
+            <h3
+              className="text-base font-semibold text-theme-primary mt-3 mb-2"
+              {...withoutNode(props)}
+            />
+          ),
+          p: ({ children, ...props }) => (
+            <p className="text-theme-primary my-2 leading-relaxed" {...withoutNode(props)}>
+              {renderTextWithLinks(extractText(children), articleMap, tSummary)}
+            </p>
+          ),
+          ul: (props) => (
+            <ul
+              className="list-disc list-inside text-theme-primary my-2 space-y-1"
+              {...withoutNode(props)}
+            />
+          ),
+          li: ({ children, ...props }) => (
+            <li className="text-theme-primary" {...withoutNode(props)}>
+              {renderTextWithLinks(extractText(children), articleMap, tSummary)}
+            </li>
+          ),
+          strong: ({ children, ...props }) => (
+            <strong
+              className="font-semibold text-theme-primary"
+              {...withoutNode(props)}
+            >
+              {renderTextWithLinks(extractText(children), articleMap, tSummary)}
+            </strong>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+/**
+ * The home-page summary card. It owns generation state (refresh/regenerate,
+ * streaming); the history page renders `SummaryContent` directly instead, as
+ * a past day is read-only.
+ */
+export function DailySummary({ summary, loading, error, onRefresh, onRegenerate, streamingContent, isStreaming, historyHref, checked = true }: DailySummaryProps) {
+  const tSummary = useTranslations("summary");
+  const locale = useLocale();
   const { settings } = useThemeSettings();
   const [expanded, setExpanded] = useState(true);
   const contentRef = useRef<HTMLDivElement>(null);
-
-  // Debug logging
-  useEffect(() => {
-    if (summary) {
-      console.log("DailySummary - summary:", summary);
-      console.log("DailySummary - articleMap:", summary.articleMap);
-      console.log("DailySummary - content:", summary.content);
-
-      // Show warning if articleMap is missing but content has references
-      const hasReferences = summary.content && summary.content.match(/\[\d+\]/g);
-      if (hasReferences && !summary.articleMap) {
-        console.warn("⚠️ This summary contains article references but no articleMap. Please regenerate the summary to enable clickable links.");
-      }
-    }
-  }, [summary]);
 
   // Auto-scroll to bottom when streaming
   useEffect(() => {
@@ -109,20 +186,18 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
   }, [streamingContent, isStreaming, expanded]);
 
   // Show if there's a summary, loading, streaming, or there's an error
-  if (!summary && !loading && !error && !streamingContent) {
+  if (!summary && !loading && !error && !streamingContent && !historyHref) {
     return null;
   }
 
-  // Check if summary has references but no articleMap
+  // A summary written before articleMap existed still cites articles; there is
+  // nothing to link them to, so point the user at regeneration.
   const hasReferences = summary?.content && summary.content.match(/\[\d+\]/g);
-  const needsRegeneration = hasReferences && !summary?.articleMap;
+  const needsRegeneration = Boolean(hasReferences && !summary?.articleMap);
 
-  const summaryDate = summary ? new Date(summary.date) : new Date();
-  const formattedDate = summaryDate.toLocaleDateString('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long'
-  });
+  const formattedDate = summary
+    ? formatSummaryDateLabel(summary.date, locale)
+    : "";
 
   return (
     <div className="bg-theme-surface backdrop-blur-sm rounded-lg shadow-theme border border-theme mb-6 overflow-hidden">
@@ -135,6 +210,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -146,20 +222,34 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
             </div>
             <div>
               <h2 className="text-xl font-bold text-theme-primary">
-                {tSummary('title')}
+                {tSummary("title")}
               </h2>
               <p className="text-sm text-theme-secondary">
-                {formattedDate}
-                {summary && ` • ${tSummary('itemCount', { count: summary.itemCount })}`}
+                {summary ? (
+                  <>
+                    {formattedDate}
+                    {` • ${tSummary("itemCount", { count: summary.itemCount })}`}
+                  </>
+                ) : checked ? (
+                  tSummary("noSummary")
+                ) : null}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {historyHref && (
+              <Link
+                href={historyHref}
+                className="px-3 py-2 text-sm font-medium text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors focus-ring"
+              >
+                {tSummary("history")}
+              </Link>
+            )}
             <button
               onClick={summary ? onRegenerate : onRefresh}
               disabled={loading || isStreaming}
               className="px-4 py-2 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-              title={summary ? tSummary('regenerate') : tSummary('refresh')}
+              title={summary ? tSummary("regenerate") : tSummary("refresh")}
             >
               {(loading || isStreaming) ? (
                 <>
@@ -168,6 +258,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"
+                    aria-hidden="true"
                   >
                     <circle
                       className="opacity-25"
@@ -183,27 +274,28 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     ></path>
                   </svg>
-                  {tSummary('generating')}
+                  {tSummary("generating")}
                 </>
               ) : (
                 <>
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                   </svg>
-                  {summary ? tSummary('regenerate') : tSummary('refresh')}
+                  {summary ? tSummary("regenerate") : tSummary("refresh")}
                 </>
               )}
             </button>
             <button
               onClick={() => setExpanded(!expanded)}
               className="px-3 py-2 text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors"
-              title={expanded ? "收起" : "展开"}
+              title={expanded ? tSummary("collapse") : tSummary("expand")}
             >
               <svg
-                className={`w-5 h-5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                className={`w-5 h-5 transition-transform ${expanded ? "rotate-180" : ""}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
+                aria-hidden="true"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
@@ -220,6 +312,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 className="w-6 h-6 text-warning flex-shrink-0 mt-0.5"
                 fill="currentColor"
                 viewBox="0 0 20 20"
+                aria-hidden="true"
               >
                 <path
                   fillRule="evenodd"
@@ -229,10 +322,10 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
               </svg>
               <div className="flex-1">
                 <p className="text-warning font-medium mb-1">
-                  文章引用功能已升级
+                  {tSummary("referencesUpgraded")}
                 </p>
                 <p className="text-warning text-sm">
-                  此摘要包含文章引用，但缺少链接数据。请点击右上角"重新生成"按钮以启用可点击的文章链接。
+                  {tSummary("missingArticleMap")}
                 </p>
               </div>
             </div>
@@ -243,6 +336,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 className="w-6 h-6 text-danger flex-shrink-0 mt-0.5"
                 fill="currentColor"
                 viewBox="0 0 20 20"
+                aria-hidden="true"
               >
                 <path
                   fillRule="evenodd"
@@ -252,7 +346,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
               </svg>
               <div className="flex-1">
                 <p className="text-danger font-medium mb-1">
-                  {tSummary('generationError')}
+                  {tSummary("generationError")}
                 </p>
                 <p className="text-danger text-sm">{error}</p>
               </div>
@@ -266,6 +360,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                   xmlns="http://www.w3.org/2000/svg"
                   fill="none"
                   viewBox="0 0 24 24"
+                  aria-hidden="true"
                 >
                   <circle
                     className="opacity-25"
@@ -281,65 +376,34 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                   ></path>
                 </svg>
-                <span>{tSummary('generating')}</span>
+                <span>{tSummary("generating")}</span>
               </div>
             </div>
-          ) : (streamingContent || summary) ? (
-            <div
-              data-summary-body
-              className="max-w-none"
-              style={{ fontFamily: settings.fontFamily }}
-            >
-              <ReactMarkdown
-                components={{
-                  h2: ({ node, ...props }) => (
-                    <h2 className="text-lg font-bold text-theme-primary mt-4 mb-2 first:mt-0" {...props} />
-                  ),
-                  h3: ({ node, ...props }) => (
-                    <h3 className="text-base font-semibold text-theme-primary mt-3 mb-2" {...props} />
-                  ),
-                  p: ({ node, children, ...props }) => {
-                    const text = extractText(children);
-                    const articleMap = summary?.articleMap;
-
-                    return (
-                      <p className="text-theme-primary my-2 leading-relaxed" {...props}>
-                        {renderTextWithLinks(text, articleMap)}
-                      </p>
-                    );
-                  },
-                  ul: ({ node, ...props }) => (
-                    <ul className="list-disc list-inside text-theme-primary my-2 space-y-1" {...props} />
-                  ),
-                  li: ({ node, children, ...props }) => {
-                    const text = extractText(children);
-                    const articleMap = summary?.articleMap;
-
-                    return (
-                      <li className="text-theme-primary" {...props}>
-                        {renderTextWithLinks(text, articleMap)}
-                      </li>
-                    );
-                  },
-                  strong: ({ node, children, ...props }) => {
-                    const text = extractText(children);
-                    const articleMap = summary?.articleMap;
-
-                    return (
-                      <strong className="font-semibold text-theme-primary" {...props}>
-                        {renderTextWithLinks(text, articleMap)}
-                      </strong>
-                    );
-                  }
-                }}
-              >
-                {streamingContent || summary?.content || ''}
-              </ReactMarkdown>
+          ) : (streamingContent || summary?.content) ? (
+            <>
+              <SummaryContent
+                content={streamingContent || summary?.content || ""}
+                articleMap={summary?.articleMap}
+                fontFamily={settings.fontFamily}
+              />
               {isStreaming && (
                 <span className="inline-block w-2 h-5 bg-accent ml-1 animate-pulse" />
               )}
-            </div>
-          ) : null}
+            </>
+          ) : (
+            historyHref &&
+            checked && (
+              <div className="flex flex-col items-start gap-2 py-4 text-sm text-theme-secondary">
+                <p>{tSummary("noSummaryHint")}</p>
+                <Link
+                  href={historyHref}
+                  className="text-accent hover:underline font-medium"
+                >
+                  {tSummary("browseHistory")}
+                </Link>
+              </div>
+            )
+          )}
         </div>
       )}
     </div>

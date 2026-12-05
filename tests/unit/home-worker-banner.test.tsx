@@ -6,7 +6,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 const stableRouter = { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
 const stableSession = { data: { user: { id: "u1" } }, status: "authenticated" as const };
 
-vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => (k: string) => k,
+  useLocale: () => "zh",
+}));
 vi.mock("next-auth/react", () => ({ useSession: () => stableSession }));
 vi.mock("next/navigation", () => ({ useRouter: () => stableRouter }));
 vi.mock("@/components/UserMenu", () => ({ UserMenu: () => null }));

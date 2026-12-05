@@ -24,18 +24,10 @@ import {
   reduceStreamEvent,
 } from "@/lib/client/summary-client";
 import { Item } from "@/types/item";
+import type { SummaryRecord } from "@/types/summary";
 
 type ReadStatusFilter = "all" | "read" | "unread";
 type SearchScope = "all" | "title" | "description";
-
-interface DailySummaryData {
-  id: string;
-  date: string;
-  content: string;
-  language: string;
-  itemCount: number;
-  articleMap?: { [key: number]: string } | null;
-}
 
 export function HomePage() {
   const { data: session, status } = useSession();
@@ -60,9 +52,12 @@ export function HomePage() {
   const [markingAllRead, setMarkingAllRead] = useState(false);
 
   // Summary state
-  const [summary, setSummary] = useState<DailySummaryData | null>(null);
+  const [summary, setSummary] = useState<SummaryRecord | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  // Flipped once the initial "does today's summary exist?" probe resolves, so
+  // the card does not announce "not generated yet" while it is still asking.
+  const [summaryChecked, setSummaryChecked] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string>('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [markReadError, setMarkReadError] = useState<string | null>(null);
@@ -470,8 +465,6 @@ export function HomePage() {
         .then(res => res.json())
         .then(data => {
           if (data.summary) {
-            console.log("Summary loaded:", data.summary);
-            console.log("Article map:", data.summary.articleMap);
             setSummary(data.summary);
             setSummaryError(null);
           } else if (data.error) {
@@ -480,6 +473,9 @@ export function HomePage() {
         })
         .catch(error => {
           console.error("Failed to check summary:", error);
+        })
+        .finally(() => {
+          setSummaryChecked(true);
         });
 
       // Restore saved state if available
@@ -637,6 +633,8 @@ export function HomePage() {
               onRegenerate={() => generateSummary(true)}
               streamingContent={streamingContent}
               isStreaming={isStreaming}
+              historyHref="/summaries"
+              checked={summaryChecked}
             />
 
             <div className="bg-theme-surface rounded-lg shadow-theme border border-theme">

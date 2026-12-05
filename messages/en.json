@@ -307,6 +307,32 @@
     "saveFailed": "The summary was generated but could not be saved. Please try again.",
     "language": "Summary Language",
     "languageZh": "中文",
-    "languageEn": "English"
+    "languageEn": "English",
+    "articleLinkTitle": "Open article {number}",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "referencesUpgraded": "Article references were upgraded",
+    "missingArticleMap": "This summary cites articles but has no link data. Regenerate it to restore clickable links.",
+    "history": "History",
+    "noSummaryHint": "Today's summary has not been generated yet.",
+    "browseHistory": "Browse past summaries"
+  },
+  "summaries": {
+    "title": "Summary History",
+    "subtitle": "Read any day's summary by date",
+    "loading": "Loading...",
+    "empty": "No past summaries yet. Once a daily summary is generated it will be listed here by date.",
+    "backToHome": "← Back to Home",
+    "listLabel": "Summary list",
+    "loadMore": "Load older summaries",
+    "loadingMore": "Loading...",
+    "listItem": "{date} · {count} articles",
+    "selectPrompt": "Pick a day on the left to read its summary.",
+    "notFound": "There is no summary for this day.",
+    "loadError": "Could not load summaries. Please try again.",
+    "networkError": "Network error. Please try again.",
+    "previous": "Previous day",
+    "next": "Next day",
+    "skipToContent": "Skip to main content"
   }
 }

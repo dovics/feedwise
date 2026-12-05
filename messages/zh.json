@@ -307,6 +307,32 @@
     "saveFailed": "摘要已生成但保存失败，请重试",
     "language": "摘要语言",
     "languageZh": "中文",
-    "languageEn": "English"
+    "languageEn": "English",
+    "articleLinkTitle": "点击查看文章 {number}",
+    "collapse": "收起",
+    "expand": "展开",
+    "referencesUpgraded": "文章引用功能已升级",
+    "missingArticleMap": "此摘要包含文章引用，但缺少链接数据。请点击右上角\"重新生成\"按钮以启用可点击的文章链接。",
+    "history": "历史",
+    "noSummaryHint": "今日摘要尚未生成。",
+    "browseHistory": "翻看往期日报"
+  },
+  "summaries": {
+    "title": "日报历史",
+    "subtitle": "按日期回看每一天的摘要",
+    "loading": "加载中...",
+    "empty": "还没有历史日报。生成第一篇日报后，这里会按天列出来。",
+    "backToHome": "← 返回首页",
+    "listLabel": "日报列表",
+    "loadMore": "加载更早的日报",
+    "loadingMore": "加载中...",
+    "listItem": "{date} · {count} 篇",
+    "selectPrompt": "从左侧选择一天，查看当天的摘要。",
+    "notFound": "这一天的日报不存在。",
+    "loadError": "日报加载失败，请稍后重试。",
+    "networkError": "网络错误，请稍后重试。",
+    "previous": "前一天",
+    "next": "后一天",
+    "skipToContent": "跳转到主内容"
   }
 }

@@ -9,7 +9,10 @@ const stableRouter = { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
 const stableSession = { data: { user: { id: "u1" } }, status: "authenticated" as const };
 const stableTranslations = (k: string) => k;
 
-vi.mock("next-intl", () => ({ useTranslations: () => stableTranslations }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => stableTranslations,
+  useLocale: () => "zh",
+}));
 vi.mock("next-auth/react", () => ({ useSession: () => stableSession }));
 vi.mock("next/navigation", () => ({ useRouter: () => stableRouter }));
 vi.mock("@/components/UserMenu", () => ({ UserMenu: () => null }));
