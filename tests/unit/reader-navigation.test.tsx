@@ -302,6 +302,41 @@ describe("reader keyboard shortcuts", () => {
     expect(push).toHaveBeenLastCalledWith("/reader/prev-1");
   });
 
+  // Regression: the keydown listener used to be rebuilt whenever the item or
+  // its neighbours changed. Tearing it down and setting it up again leaves a
+  // window in which a keypress reaches no handler, which surfaced as a
+  // CI-only flake in the test above. The listener must be registered once for
+  // the page's lifetime and read current state through a ref.
+  it("registers the keydown listener once, despite state updates", async () => {
+    saveListContext({ ...DEFAULT_LIST_CONTEXT, source: "items" });
+    stubApi({ prevId: "prev-1", nextId: "next-1" });
+
+    const added: unknown[] = [];
+    const removed: unknown[] = [];
+    const realAdd = window.addEventListener.bind(window);
+    const realRemove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation((type, fn, opts) => {
+      if (type === "keydown") added.push(fn);
+      return realAdd(type, fn, opts as AddEventListenerOptions);
+    });
+    vi.spyOn(window, "removeEventListener").mockImplementation((type, fn, opts) => {
+      if (type === "keydown") removed.push(fn);
+      return realRemove(type, fn, opts as EventListenerOptions);
+    });
+
+    renderReader();
+    await waitFor(() =>
+      expect(document.querySelector('[data-reader-nav="next"]')).not.toBeDisabled(),
+    );
+
+    // The article and its neighbours have both landed by now, so the old
+    // implementation would have torn the listener down and re-added it at
+    // least once. The ref-based one registers exactly once and removes nothing
+    // while mounted.
+    expect(added).toHaveLength(1);
+    expect(removed).toHaveLength(0);
+  });
+
   it("Escape returns to the list", async () => {
     await ready();
 

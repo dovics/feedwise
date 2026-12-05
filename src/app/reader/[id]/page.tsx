@@ -302,6 +302,16 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
     openSibling(neighbours?.nextId ?? null);
   }, [openSibling, neighbours]);
 
+  // The keydown listener reads the handlers through a ref instead of listing
+  // them as effect dependencies. Both handlers are rebuilt whenever the item
+  // or its neighbours change, and tearing the listener down and setting it up
+  // again leaves a gap in which a keypress is silently dropped — the nav
+  // buttons are already enabled while `neighbours` is still the empty first
+  // render, so a `j` pressed in that window goes nowhere. Keeping one listener
+  // for the page's lifetime removes the gap.
+  const shortcutsRef = useRef({ handleNext, handlePrevious, handleBookmark, item, router });
+  shortcutsRef.current = { handleNext, handlePrevious, handleBookmark, item, router };
+
   /**
    * Reader shortcuts: `j` next, `k` previous, `b` bookmark, `Escape` back to
    * the list.
@@ -336,21 +346,23 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
       switch (event.key) {
         case "j":
           event.preventDefault();
-          handleNext();
+          shortcutsRef.current.handleNext();
           break;
         case "k":
           event.preventDefault();
-          handlePrevious();
+          shortcutsRef.current.handlePrevious();
           break;
         case "Escape":
           event.preventDefault();
-          router.push("/");
+          shortcutsRef.current.router.push("/");
           break;
-        case "b":
-          if (!item) return;
+        case "b": {
+          const current = shortcutsRef.current.item;
+          if (!current) return;
           event.preventDefault();
-          void handleBookmark(!(item.bookmarked ?? false));
+          void shortcutsRef.current.handleBookmark(!(current.bookmarked ?? false));
           break;
+        }
         default:
           break;
       }
@@ -358,7 +370,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleNext, handlePrevious, handleBookmark, item, router]);
+  }, []);
 
   const navigation: ReaderNavigation = {
     prevId: neighbours?.prevId ?? null,
