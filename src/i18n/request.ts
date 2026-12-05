@@ -1,7 +1,6 @@
-import { notFound } from 'next/navigation';
 import { getRequestConfig } from 'next-intl/server';
 import { cookies } from 'next/headers';
-import { locales, defaultLocale } from './navigation';
+import { defaultLocale, isLocale } from './navigation';
 
 export default getRequestConfig(async ({ requestLocale }) => {
   let locale = await requestLocale;
@@ -9,11 +8,11 @@ export default getRequestConfig(async ({ requestLocale }) => {
   const cookieStore = await cookies();
   const cookieLocale = cookieStore.get('locale')?.value;
 
-  if (cookieLocale && locales.includes(cookieLocale as any)) {
+  if (isLocale(cookieLocale)) {
     locale = cookieLocale;
   }
 
-  if (!locale || !locales.includes(locale as any)) {
+  if (!isLocale(locale)) {
     locale = defaultLocale;
   }
 

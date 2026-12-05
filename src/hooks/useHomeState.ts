@@ -6,7 +6,7 @@ import { Feed } from "@/types/feed";
 
 type ReadStatusFilter = "all" | "read" | "unread";
 
-interface HomeState {
+export interface HomeState {
   feeds: Feed[];
   selectedFeedId: string | null;
   selectedTag: string | null;

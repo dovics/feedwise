@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 
 const markAllReadSchema = z.object({
@@ -20,22 +21,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { feedId, tag } = markAllReadSchema.parse(body);
 
-    const where: any = {
+    const where: Prisma.ItemWhereInput = {
       feed: {
-        userId: session.user.id
+        userId: session.user.id,
+        ...(feedId ? { id: feedId } : {}),
+        ...(tag ? { tags: { has: tag } } : {})
       },
       read: false
     };
-
-    if (feedId) {
-      where.feed.id = feedId;
-    }
-
-    if (tag) {
-      where.feed.tags = {
-        has: tag
-      };
-    }
 
     const result = await prisma.item.updateMany({
       where,

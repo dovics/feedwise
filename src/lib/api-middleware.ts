@@ -1,5 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Session } from "next-auth";
 import { logger } from "@/lib/logger";
+
+/**
+ * Next.js passes route params as the second argument of a route handler.
+ * Mirrors the `{ params }: { params: Promise<{...}> }` shape used by the
+ * routes themselves; the wrapper only forwards it.
+ */
+export interface RouteContext {
+  params?: Promise<Record<string, string | string[]>>;
+}
 
 /**
  * API 路由中间件包装器
@@ -14,7 +24,7 @@ import { logger } from "@/lib/logger";
  * });
  */
 export function withApiHandler(
-  handler: (req: NextRequest, context?: any) => Promise<NextResponse>,
+  handler: (req: NextRequest, context?: RouteContext) => Promise<NextResponse>,
   options?: {
     logRequest?: boolean;
     logSuccess?: boolean;
@@ -22,7 +32,7 @@ export function withApiHandler(
     extractUserId?: (req: NextRequest) => string | Promise<string | undefined> | undefined;
   }
 ) {
-  return async (req: NextRequest, context?: any): Promise<NextResponse> => {
+  return async (req: NextRequest, context?: RouteContext): Promise<NextResponse> => {
     const startTime = Date.now();
     const url = req.url;
     const method = req.method;
@@ -85,14 +95,14 @@ export function withApiHandler(
  * });
  */
 export async function withAuthenticatedApiHandler(
-  handler: (req: NextRequest, session: any, context?: any) => Promise<NextResponse>,
+  handler: (req: NextRequest, session: Session, context?: RouteContext) => Promise<NextResponse>,
   options?: {
     logRequest?: boolean;
     logSuccess?: boolean;
     logError?: boolean;
   }
 ) {
-  return withApiHandler(async (req: NextRequest, context?: any) => {
+  return withApiHandler(async (req: NextRequest, context?: RouteContext) => {
     const { getServerSession } = await import("next-auth");
     const { authOptions } = await import("@/lib/auth");
 
@@ -104,7 +114,7 @@ export async function withAuthenticatedApiHandler(
         req.url,
         new Error('Unauthorized'),
         undefined,
-        Date.now() - (req as any)._startTime || 0
+        0
       );
 
       return NextResponse.json(
@@ -116,7 +126,7 @@ export async function withAuthenticatedApiHandler(
     return handler(req, session, context);
   }, {
     ...options,
-    extractUserId: (req) => {
+    extractUserId: () => {
       return (async () => {
         const { getServerSession } = await import("next-auth");
         const { authOptions } = await import("@/lib/auth");

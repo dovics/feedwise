@@ -10,7 +10,7 @@ export enum LogLevel {
 }
 
 interface LogContext {
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 interface LogEntry {
@@ -22,7 +22,7 @@ interface LogEntry {
     name: string;
     message: string;
     stack?: string;
-    cause?: any;
+    cause?: unknown;
   };
   request?: {
     method?: string;
@@ -232,10 +232,10 @@ export function extractRequestInfo(req: Request, userId?: string): LogEntry['req
  * Wrapper for API route handlers with automatic logging
  */
 export function withApiLogging(
-  handler: (req: Request, context?: any) => Promise<Response>,
+  handler: (req: Request, context?: unknown) => Promise<Response>,
   options?: { logRequest?: boolean; logSuccess?: boolean; logError?: boolean }
 ) {
-  return async (req: Request, context?: any): Promise<Response> => {
+  return async (req: Request, context?: unknown): Promise<Response> => {
     const startTime = Date.now();
     const url = req.url;
     const method = req.method;

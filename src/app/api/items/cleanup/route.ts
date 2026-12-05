@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 export async function POST(req: NextRequest) {
   try {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     cutoffDate.setDate(cutoffDate.getDate() - user.itemRetentionDays);
 
     // Build the where clause
-    const whereClause: any = {
+    const whereClause: Prisma.ItemWhereInput = {
       feed: {
         userId: session.user.id
       },
@@ -132,7 +133,7 @@ export async function GET(req: NextRequest) {
     cutoffDate.setDate(cutoffDate.getDate() - user.itemRetentionDays);
 
     // Build the where clause
-    const whereClause: any = {
+    const whereClause: Prisma.ItemWhereInput = {
       feed: {
         userId: session.user.id
       },

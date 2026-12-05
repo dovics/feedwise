@@ -1,12 +1,20 @@
-import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaClient, Prisma } from "@/generated/prisma/client";
 import { initializeApplication } from "./initialize";
 import { logger } from "./logger";
 
+/**
+ * The client is created with three event-emitting log levels, so it is
+ * `PrismaClient` parametrised by the events those levels produce. Without the
+ * second type argument `$on` would accept `never` — the default `PrismaClient`
+ * has no log events.
+ */
+type LoggedPrismaClient = PrismaClient<Prisma.PrismaClientOptions, 'query' | 'error' | 'warn'>;
+
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
+  prisma: LoggedPrismaClient | undefined;
 };
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient({
+export const prisma = globalForPrisma.prisma ?? new PrismaClient<Prisma.PrismaClientOptions, 'query' | 'error' | 'warn'>({
   log: [
     { level: 'query', emit: 'event' },
     { level: 'error', emit: 'event' },
@@ -16,7 +24,7 @@ export const prisma = globalForPrisma.prisma ?? new PrismaClient({
 
 // Log SQL queries in development
 if (process.env.NODE_ENV === 'development') {
-  (prisma as any).$on('query', (e: any) => {
+  prisma.$on('query', (e: Prisma.QueryEvent) => {
     logger.debug('SQL Query', {
       query: e.query,
       params: e.params,
@@ -26,7 +34,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 // Log SQL errors
-(prisma as any).$on('error', (e: any) => {
+prisma.$on('error', (e: Prisma.LogEvent) => {
   logger.error(
     'Database Error',
     new Error(e.message),
@@ -38,7 +46,7 @@ if (process.env.NODE_ENV === 'development') {
 });
 
 // Log SQL warnings
-(prisma as any).$on('warn', (e: any) => {
+prisma.$on('warn', (e: Prisma.LogEvent) => {
   logger.warn('Database Warning', {
     message: e.message,
     timestamp: new Date().toISOString(),

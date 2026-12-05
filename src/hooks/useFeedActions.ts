@@ -2,14 +2,14 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
-import { Feed } from "@/types/feed";
 import { Item } from "@/types/item";
+import type { HomeState } from "@/hooks/useHomeState";
 
 type ReadStatusFilter = "all" | "read" | "unread";
 
 interface UseFeedActionsProps {
-  state: any;
-  updateState: (updates: any) => void;
+  state: HomeState;
+  updateState: (updates: Partial<HomeState>) => void;
   fetchItems: (
     feedId?: string | null,
     tag?: string | null,
@@ -179,7 +179,7 @@ export function useFeedActions({
   const markAllAsRead = useCallback(async () => {
     updateState({ markingAllRead: true });
     try {
-      const body: any = {};
+      const body: { feedId?: string; tag?: string } = {};
       if (state.selectedFeedId) body.feedId = state.selectedFeedId;
       if (state.selectedTag) body.tag = state.selectedTag;
 

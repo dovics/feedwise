@@ -5,7 +5,7 @@ import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
 import { RootProviders } from "@/components/RootProviders";
 import { notFound } from "next/navigation";
-import { locales, defaultLocale } from '@/i18n/navigation';
+import { locales, defaultLocale, type Locale, isLocale } from '@/i18n/navigation';
 
 export const metadata = {
   title: "FeedWise - RSS Reader",
@@ -19,10 +19,10 @@ export default async function RootLayout({
 }) {
   const cookieStore = await cookies();
   const cookieLocale = cookieStore.get('locale')?.value;
-  let locale: 'en' | 'zh' = defaultLocale;
+  let locale: Locale = defaultLocale;
 
-  if (cookieLocale && locales.includes(cookieLocale as any)) {
-    locale = cookieLocale as 'en' | 'zh';
+  if (isLocale(cookieLocale)) {
+    locale = cookieLocale;
   }
 
   if (!locales.includes(locale)) {

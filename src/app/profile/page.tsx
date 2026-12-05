@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations, useLocale } from "next-intl";
+import Link from "next/link";
 import { UserMenu } from "@/components/UserMenu";
 import { useThemeSettings } from "@/components/ThemeProvider";
 import { DEFAULT_READING_SETTINGS, FONT_FAMILIES } from "@/types/reader";
@@ -120,19 +121,19 @@ export default function ProfilePage() {
     <div className="min-h-screen">
       <nav className="bg-theme-surface-transparent backdrop-blur-sm border-b border-theme px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <a
+          <Link
             href="/"
             className="text-2xl font-bold text-theme-primary hover:text-theme-secondary"
           >
             FeedWise
-          </a>
+          </Link>
           <div className="flex items-center gap-4">
-            <a
+            <Link
               href="/"
               className="text-sm text-theme-secondary hover:text-theme-primary font-medium transition-colors"
             >
               {t('back') || 'Back'}
-            </a>
+            </Link>
             <UserMenu />
           </div>
         </div>

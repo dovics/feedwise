@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import {
   WorkerStatusCard,
   type WorkerStatusData,
@@ -21,6 +22,30 @@ interface SystemConfig {
   description: string | null;
 }
 
+/** Row shape returned by GET /api/admin/feeds. */
+interface AdminFeedRow {
+  id: string;
+  url: string;
+  title: string | null;
+  itemCount: number;
+  userEmail: string;
+  userName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Row shape returned by GET /api/admin/users. */
+interface AdminUserRow {
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  createdAt: string;
+  _count: {
+    feeds: number;
+  };
+}
+
 export default function AdminPanel() {
   const { data: session, status } = useSession();
   const router = useRouter();
@@ -31,8 +56,8 @@ export default function AdminPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [feeds, setFeeds] = useState<any[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
+  const [feeds, setFeeds] = useState<AdminFeedRow[]>([]);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [promotingUser, setPromotingUser] = useState<string | null>(null);
   const [pendingChanges, setPendingChanges] = useState<Record<string, string>>({});
   const [worker, setWorker] = useState<WorkerStatusData | null>(null);
@@ -370,12 +395,12 @@ export default function AdminPanel() {
             <p className="text-sm text-theme-secondary mt-1">{tAdmin('subtitle')}</p>
           </div>
           <div className="flex items-center gap-4">
-            <a
+            <Link
               href="/"
               className="text-sm text-accent hover:text-opacity-80 font-medium transition-colors"
             >
               {tAdmin('backToHome')}
-            </a>
+            </Link>
             <span className="text-sm text-theme-primary">
               {session.user.email}
             </span>

@@ -4,7 +4,17 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { UserMenu } from "@/components/UserMenu";
+
+/** Shape of `details` in POST /api/feeds/opml/import responses. */
+type ImportDetails =
+  | string
+  | {
+      success: Array<{ url: string; title: string }>;
+      failed: Array<{ url: string; error: string }>;
+      skipped: number;
+    };
 
 interface Feed {
   id: string;
@@ -67,7 +77,7 @@ export default function SettingsPage() {
     imported: number;
     failed: number;
     skipped: number;
-    details?: any;
+    details?: ImportDetails;
   } | null>(null);
   const [importError, setImportError] = useState("");
   const [showImportModal, setShowImportModal] = useState(false);
@@ -130,7 +140,12 @@ export default function SettingsPage() {
       setSaving(feedId);
       setNotice("");
       setError("");
-      const body: any = { tags };
+      const body: {
+        tags: string[];
+        defaultReadStatus?: boolean;
+        titleFilter?: string | null;
+        url?: string;
+      } = { tags };
       // Only send the default status when it actually changed: sending it on
       // every save would bulk-rewrite the read state of every existing item.
       if (defaultReadStatus !== feed.defaultReadStatus) {
@@ -703,12 +718,12 @@ export default function SettingsPage() {
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <h1 className="text-2xl font-bold text-theme-primary">{t('nav.title')}</h1>
           <div className="flex items-center gap-4">
-            <a
+            <Link
               href="/"
               className="text-sm text-theme-secondary hover:text-theme-primary font-medium transition-colors"
             >
               {t('nav.home')}
-            </a>
+            </Link>
             {["ADMIN", "SUPER_ADMIN"].includes(session.user?.role || '') && (
               <a
                 href="/admin"
@@ -1084,12 +1099,12 @@ export default function SettingsPage() {
             ) : feeds.length === 0 ? (
               <div className="py-12 text-center text-theme-secondary">
                 <p className="mb-4">{tSettings('feeds.noFeeds')}</p>
-                <a
+                <Link
                   href="/"
                   className="text-info hover:underline"
                 >
                   {tSettings('feeds.goToAdd')}
-                </a>
+                </Link>
               </div>
             ) : (
               <div className="divide-y divide-theme-subtle">
@@ -1382,7 +1397,7 @@ export default function SettingsPage() {
                     </select>
                   </div>
                   <p className="text-xs text-theme-secondary">
-                    自动删除超过指定天数的文章。设置为"禁用"则不自动清理。
+                    自动删除超过指定天数的文章。设置为&ldquo;禁用&rdquo;则不自动清理。
                   </p>
                 </div>
 

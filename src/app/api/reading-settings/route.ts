@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { PALETTES } from "@/lib/themes/palettes";
 
@@ -59,7 +60,9 @@ export async function POST(req: NextRequest) {
     const user = await prisma.user.update({
       where: { id: session.user.id },
       data: {
-        readingSettings: settings as any
+        // zod already validated the shape; `themeId` is optional, so narrow to
+        // the JSON value Prisma accepts for a `Json` column.
+        readingSettings: settings as Prisma.InputJsonValue
       }
     });
 

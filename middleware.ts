@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { locales, defaultLocale } from './src/i18n/navigation';
+import { locales, defaultLocale, isLocale } from './src/i18n/navigation';
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -42,7 +42,7 @@ export function middleware(request: NextRequest) {
   }
 
   // Fallback to default locale
-  if (!locale || !locales.includes(locale as any)) {
+  if (!isLocale(locale)) {
     locale = defaultLocale;
   }
 
