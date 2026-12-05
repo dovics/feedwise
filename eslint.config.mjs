@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Build artifacts, not source. Prisma's client ships its own JS/typings
+    // (thousands of rule violations); worker-dist is `tsc` output of worker/.
+    "src/generated/**",
+    "worker-dist/**",
   ]),
 ]);
 

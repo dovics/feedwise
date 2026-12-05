@@ -43,6 +43,13 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Errors block, warnings do not: the existing warning backlog is real but
+      # out of scope here. The two build artifacts (src/generated, worker-dist)
+      # are excluded in eslint.config.mjs, without which the baseline was ~1300
+      # errors and no gate was possible.
+      - name: Lint
+        run: npx eslint . --max-warnings=9999
+
       - name: Unit tests
         run: npm test
 
