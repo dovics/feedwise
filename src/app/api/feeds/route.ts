@@ -223,8 +223,27 @@ export async function GET() {
       }
     });
 
+    // `_count` cannot filter, so the unread totals come from one grouped query
+    // rather than a per-feed count (which would grow with the feed list).
+    const unreadRows = await prisma.item.groupBy({
+      by: ["feedId"],
+      where: {
+        read: false,
+        feed: { userId: session.user.id },
+      },
+      _count: { _all: true },
+    });
+    const unreadByFeed = new Map(
+      unreadRows.map((row) => [row.feedId, row._count._all]),
+    );
+
+    const feedsWithUnread = feeds.map((feed) => ({
+      ...feed,
+      unreadCount: unreadByFeed.get(feed.id) ?? 0,
+    }));
+
     logger.logApiRequestSuccess('GET', '/api/feeds', userId, Date.now() - startTime, { feedCount: feeds.length });
-    return NextResponse.json({ feeds });
+    return NextResponse.json({ feeds: feedsWithUnread });
   } catch (error) {
     logger.logApiRequestError('GET', '/api/feeds', error as Error, userId, Date.now() - startTime);
     return NextResponse.json(

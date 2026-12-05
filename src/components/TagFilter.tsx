@@ -6,9 +6,11 @@ interface TagFilterProps {
   tags: string[];
   selectedTag: string | null;
   onTagClick: (tag: string | null) => void;
+  /** Unread items per tag; absent or zero hides that tag's badge. */
+  unreadCounts?: Record<string, number>;
 }
 
-export function TagFilter({ tags, selectedTag, onTagClick }: TagFilterProps) {
+export function TagFilter({ tags, selectedTag, onTagClick, unreadCounts }: TagFilterProps) {
   const tHome = useTranslations('home');
 
   if (tags.length === 0) {
@@ -37,21 +39,38 @@ export function TagFilter({ tags, selectedTag, onTagClick }: TagFilterProps) {
         >
           {tHome('tags.all')}
         </button>
-        {tags.map((tag) => (
-          <button
-            key={tag}
-            onClick={() => onTagClick(tag)}
-            className={`px-3 py-1.5 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
-              selectedTag === tag
-                ? "bg-accent text-on-accent font-medium"
-                : "bg-theme-surface text-theme-primary hover:bg-theme-surface/80"
-            }`}
-            role="listitem"
-            aria-pressed={selectedTag === tag}
-          >
-            {tag}
-          </button>
-        ))}
+        {tags.map((tag) => {
+          const unread = unreadCounts?.[tag] ?? 0;
+          return (
+            <button
+              key={tag}
+              onClick={() => onTagClick(tag)}
+              className={`px-3 py-1.5 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+                selectedTag === tag
+                  ? "bg-accent text-on-accent font-medium"
+                  : "bg-theme-surface text-theme-primary hover:bg-theme-surface/80"
+              }`}
+              role="listitem"
+              aria-pressed={selectedTag === tag}
+              aria-label={
+                unread > 0 ? tHome('tags.unreadCount', { tag, count: unread }) : undefined
+              }
+            >
+              {tag}
+              {unread > 0 && (
+                <span
+                  data-tag-unread
+                  aria-hidden="true"
+                  className={`ml-1.5 text-xs tabular-nums ${
+                    selectedTag === tag ? "text-on-accent/80" : "text-theme-muted"
+                  }`}
+                >
+                  {unread}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

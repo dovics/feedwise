@@ -72,11 +72,13 @@
       "failures": "已连续失败 {count} 次",
       "lastError": "最近错误：{error}",
       "nextRetry": "下次重试：{time}",
-      "bookmarks": "收藏"
+      "bookmarks": "收藏",
+      "unreadCount": "{count} 篇未读"
     },
     "tags": {
       "title": "标签过滤",
-      "all": "全部"
+      "all": "全部",
+      "unreadCount": "标签 {tag} 有 {count} 篇未读"
     },
     "items": {
       "title": "全部文章",
@@ -96,7 +98,8 @@
       "bookmarkRemove": "取消收藏",
       "bookmarked": "已收藏",
       "bookmarkError": "收藏操作失败",
-      "bookmarkedTitle": "收藏"
+      "bookmarkedTitle": "收藏",
+      "unreadTotal": "{count} 篇未读"
     },
     "filter": {
       "all": "全部",

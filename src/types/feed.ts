@@ -10,6 +10,8 @@ export interface Feed {
   lastError?: string | null;
   /** When the worker will retry this feed, ISO-8601; absent on older servers. */
   nextFetchAt?: string | null;
+  /** Items with `read = false`; absent on responses from older servers. */
+  unreadCount?: number;
   _count: {
     items: number;
   };

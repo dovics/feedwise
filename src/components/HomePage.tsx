@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { UserMenu } from "@/components/UserMenu";
 import { DailySummary } from "@/components/DailySummary";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar, type UnreadCounts } from "@/components/Sidebar";
 import { WorkerStatusBanner } from "@/components/WorkerStatusBanner";
 import { FilterTabs } from "@/components/FilterTabs";
 import { ItemList } from "@/components/ItemList";
@@ -67,6 +67,14 @@ export function HomePage() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [markReadError, setMarkReadError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Unread totals come from the sidebar's feed/tag queries, so both surfaces
+  // agree and there is no second aggregate endpoint to keep in sync.
+  const [unreadCounts, setUnreadCounts] = useState<UnreadCounts | null>(null);
+  // Incremented after any read-state change so the sidebar re-reads its counts.
+  const [unreadRefreshSignal, setUnreadRefreshSignal] = useState(0);
+  const signalUnreadRefresh = useCallback(() => {
+    setUnreadRefreshSignal((value) => value + 1);
+  }, []);
 
   // Fetch items data
   const fetchItems = useCallback(async (
@@ -519,6 +527,18 @@ export function HomePage() {
       ? tHome('items.bookmarkedTitle')
       : tHome('items.title');
 
+  // The header mirrors the sidebar's totals for whatever is currently
+  // filtered. The saved view is not a read-state view, and the read tab has
+  // nothing unread by definition, so neither shows a total.
+  const headerUnread =
+    bookmarkedOnly || readStatusFilter === "read"
+      ? 0
+      : selectedFeedId
+        ? unreadCounts?.byFeed[selectedFeedId] ?? 0
+        : selectedTag
+          ? unreadCounts?.byTag[selectedTag] ?? 0
+          : unreadCounts?.total ?? 0;
+
   return (
     <div className="min-h-screen flex flex-col bg-theme-background">
       {/* Skip link for accessibility */}
@@ -595,6 +615,8 @@ export function HomePage() {
                 onBookmarksSelect={handleBookmarksSelect}
                 bookmarksSelected={bookmarkedOnly}
                 allFeedsSelected={!bookmarkedOnly && !selectedFeedId && !selectedTag}
+                refreshSignal={unreadRefreshSignal}
+                onUnreadCountsChange={setUnreadCounts}
                 onItemsNeedRefresh={() => fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort, bookmarkedOnly)}
               />
             </div>
@@ -623,6 +645,14 @@ export function HomePage() {
                   <h2 className="text-xl font-semibold text-theme-primary text-wrap-balance">
                     {itemsTitle}
                     {selectedTag && ` — ${selectedTag}`}
+                    {headerUnread > 0 && (
+                      <span
+                        data-unread-total
+                        className="ml-2 align-middle text-sm font-normal text-theme-muted"
+                      >
+                        {tHome('items.unreadTotal', { count: headerUnread })}
+                      </span>
+                    )}
                   </h2>
                   {items.some(item => !item.read) && (
                     <button
@@ -650,6 +680,8 @@ export function HomePage() {
                                   return item.read ? item : { ...item, read: true };
                                 })
                               );
+                              // The sidebar owns the per-feed/tag totals.
+                              signalUnreadRefresh();
                             } else {
                               return res.json();
                             }
@@ -756,6 +788,7 @@ export function HomePage() {
                         item.id === itemId ? { ...item, read: true } : item
                       )
                     );
+                    signalUnreadRefresh();
                   } catch (error) {
                     console.error("Failed to mark item as read:", error);
                     setMarkReadError(tHome('items.networkError') || "Network error. Please try again.");

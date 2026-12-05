@@ -161,6 +161,7 @@ export function FeedList({
         const failures = feed.consecutiveFailures ?? 0;
         const failing = failures >= FEED_FAILURE_WARNING_THRESHOLD;
         const tooltipId = `feed-failure-${feed.id}`;
+        const unread = feed.unreadCount ?? 0;
         const baseLabel = `View items from ${feed.title}`;
         const described = failing && active?.feed.id === feed.id;
 
@@ -177,28 +178,30 @@ export function FeedList({
                   if (failing) showFailure(feed, failures, event.currentTarget);
                 }}
                 onBlur={hideFailure}
-                className={`flex-1 min-w-0 text-left px-3 py-2 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+                className={`flex-1 min-w-0 flex items-center text-left px-3 py-2 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
                   selectedFeedId === feed.id
                     ? "bg-[var(--theme-selection)] text-accent font-medium"
                     : "hover:bg-theme-surface text-theme-primary"
                 }`}
                 aria-current={selectedFeedId === feed.id ? "true" : undefined}
-                aria-label={failing ? `${baseLabel}, ${tHome("feeds.failing")}` : baseLabel}
+                aria-label={
+                  unread > 0
+                    ? `${baseLabel}${failing ? `, ${tHome("feeds.failing")}` : ""}, ${tHome("feeds.unreadCount", { count: unread })}`
+                    : failing
+                      ? `${baseLabel}, ${tHome("feeds.failing")}`
+                      : baseLabel
+                }
                 aria-describedby={described ? tooltipId : undefined}
               >
                 <span
                   data-feed-marker
                   aria-hidden="true"
-                  className={`mr-1.5 ${selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"}`}
+                  className={`mr-1.5 shrink-0 ${selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"}`}
                 >
                   ▸
                 </span>
                 <span
-                  // Reserve room for the marker and the warning icon so they
-                  // stay on the title's line instead of pushing it to a new one.
-                  className={`truncate inline-block align-bottom ${
-                    failing ? "max-w-[calc(100%-2.5rem)]" : "max-w-full"
-                  }`}
+                  className="truncate flex-1 min-w-0"
                   title={feed.title}
                 >
                   {feed.title}
@@ -207,7 +210,7 @@ export function FeedList({
                   <svg
                     data-feed-failure-icon
                     aria-hidden="true"
-                    className="ml-1 inline-block h-3.5 w-3.5 align-bottom text-warning"
+                    className="ml-1 shrink-0 h-3.5 w-3.5 text-warning"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -219,6 +222,17 @@ export function FeedList({
                       d="M12 9v2m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
                     />
                   </svg>
+                )}
+                {unread > 0 && (
+                  <span
+                    data-feed-unread
+                    aria-hidden="true"
+                    className={`ml-auto shrink-0 pl-1.5 text-xs tabular-nums ${
+                      selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"
+                    }`}
+                  >
+                    {unread}
+                  </span>
                 )}
               </button>
               <div className="flex items-center gap-0.5 flex-shrink-0">

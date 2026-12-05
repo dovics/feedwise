@@ -72,11 +72,13 @@
       "failures": "Failed {count} times in a row",
       "lastError": "Last error: {error}",
       "nextRetry": "Next retry: {time}",
-      "bookmarks": "Saved"
+      "bookmarks": "Saved",
+      "unreadCount": "{count} unread"
     },
     "tags": {
       "title": "Filter by Tags",
-      "all": "All"
+      "all": "All",
+      "unreadCount": "{tag}: {count} unread"
     },
     "items": {
       "title": "All Items",
@@ -96,7 +98,8 @@
       "bookmarkRemove": "Remove bookmark",
       "bookmarked": "Saved",
       "bookmarkError": "Failed to update bookmark",
-      "bookmarkedTitle": "Saved"
+      "bookmarkedTitle": "Saved",
+      "unreadTotal": "{count} unread"
     },
     "filter": {
       "all": "All",

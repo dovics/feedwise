@@ -10,6 +10,13 @@ import { Feed } from "@/types/feed";
 
 type ReadStatusFilter = "all" | "read" | "unread";
 
+/** Unread totals the sidebar owns, handed up so the list header can show them. */
+export interface UnreadCounts {
+  total: number;
+  byFeed: Record<string, number>;
+  byTag: Record<string, number>;
+}
+
 interface SidebarProps {
   onFeedSelect: (feedId: string | null) => void;
   onTagSelect: (tag: string | null) => void;
@@ -21,6 +28,13 @@ interface SidebarProps {
   /** Whether no feed or tag is selected (the "all feeds" view is active). */
   allFeedsSelected?: boolean;
   currentFilter?: ReadStatusFilter;
+  /**
+   * Bump to re-read feeds and tag counts after something outside the sidebar
+   * changed read state (marking an item read, marking a list read-all, ...).
+   */
+  refreshSignal?: number;
+  /** Reports the loaded unread totals; called on every refresh. */
+  onUnreadCountsChange?: (counts: UnreadCounts) => void;
 }
 
 export function Sidebar({
@@ -31,11 +45,14 @@ export function Sidebar({
   bookmarksSelected = false,
   allFeedsSelected = true,
   currentFilter = "unread",
+  refreshSignal = 0,
+  onUnreadCountsChange,
 }: SidebarProps) {
   const tHome = useTranslations('home');
 
   // Sidebar internal state
   const [feeds, setFeeds] = useState<Feed[]>([]);
+  const [tagUnread, setTagUnread] = useState<Record<string, number>>({});
   const [newFeedUrl, setNewFeedUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -76,10 +93,38 @@ export function Sidebar({
     }
   }, []);
 
-  // Initial fetch
+  // Tag totals are a separate aggregate; a failure just leaves badges out.
+  const fetchTagCounts = useCallback(async () => {
+    try {
+      const res = await fetch("/api/feeds/tag-counts");
+      if (res.ok) {
+        setTagUnread(await res.json());
+      }
+    } catch (error) {
+      console.error("Failed to fetch tag counts:", error);
+    }
+  }, []);
+
+  // Initial fetch, plus a refetch whenever the page signals read-state change.
+  // The very first load is also the first signal value (0), so it is folded in.
   useEffect(() => {
     fetchFeeds();
-  }, [fetchFeeds]);
+    fetchTagCounts();
+  }, [fetchFeeds, fetchTagCounts, refreshSignal]);
+
+  // The page derives the header total from these; report whenever they land.
+  useEffect(() => {
+    if (!onUnreadCountsChange) return;
+
+    const byFeed: Record<string, number> = {};
+    let total = 0;
+    for (const feed of feeds) {
+      const count = feed.unreadCount ?? 0;
+      byFeed[feed.id] = count;
+      total += count;
+    }
+    onUnreadCountsChange({ total, byFeed, byTag: tagUnread });
+  }, [feeds, tagUnread, onUnreadCountsChange]);
 
   // Add feed handler
   const handleAddFeed = useCallback(async (e: React.FormEvent) => {
@@ -114,14 +159,14 @@ export function Sidebar({
       }
 
       setNewFeedUrl("");
-      await fetchFeeds();
+      await Promise.all([fetchFeeds(), fetchTagCounts()]);
       onItemsNeedRefresh();
     } catch (error) {
       setError(tHome('addFeed.error.networkError'));
     } finally {
       setLoading(false);
     }
-  }, [newFeedUrl, fetchFeeds, onItemsNeedRefresh, tHome]);
+  }, [newFeedUrl, fetchFeeds, fetchTagCounts, onItemsNeedRefresh, tHome]);
 
   // Feed click handler
   const handleFeedClick = useCallback((feedId: string) => {
@@ -161,7 +206,7 @@ export function Sidebar({
       });
 
       if (res.ok) {
-        await fetchFeeds();
+        await Promise.all([fetchFeeds(), fetchTagCounts()]);
         onItemsNeedRefresh();
       } else {
         const data = await res.json();
@@ -175,7 +220,7 @@ export function Sidebar({
     } finally {
       setRefreshing(null);
     }
-  }, [fetchFeeds, onItemsNeedRefresh, tHome]);
+  }, [fetchFeeds, fetchTagCounts, onItemsNeedRefresh, tHome]);
 
   // Delete feed handler - opens confirmation dialog
   const handleDeleteFeed = useCallback(async (feedId: string) => {
@@ -204,7 +249,7 @@ export function Sidebar({
         onFeedSelect(null);
       }
 
-      await fetchFeeds();
+      await Promise.all([fetchFeeds(), fetchTagCounts()]);
       setError("");
     } catch (error) {
       setError(tHome('errors.network'));
@@ -212,7 +257,7 @@ export function Sidebar({
       setDeletingFeed(null);
       setDeleteConfirm(null);
     }
-  }, [deleteConfirm, selectedFeedId, fetchFeeds, onFeedSelect, tHome]);
+  }, [deleteConfirm, selectedFeedId, fetchFeeds, fetchTagCounts, onFeedSelect, tHome]);
 
   // Refresh all feeds handler
   const handleRefreshAllFeeds = useCallback(async () => {
@@ -223,6 +268,7 @@ export function Sidebar({
       });
 
       if (res.ok) {
+        await Promise.all([fetchFeeds(), fetchTagCounts()]);
         onItemsNeedRefresh();
       } else {
         setError("刷新订阅源失败");
@@ -235,7 +281,7 @@ export function Sidebar({
     } finally {
       setRefreshingAll(false);
     }
-  }, [onItemsNeedRefresh]);
+  }, [fetchFeeds, fetchTagCounts, onItemsNeedRefresh]);
 
   return (
     <div className="h-full overflow-y-auto lg:overflow-visible p-0">
@@ -251,6 +297,7 @@ export function Sidebar({
         tags={allTags}
         selectedTag={selectedTag}
         onTagClick={handleTagClick}
+        unreadCounts={tagUnread}
       />
 
       {onBookmarksSelect && (
