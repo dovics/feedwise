@@ -99,7 +99,8 @@
       "bookmarked": "已收藏",
       "bookmarkError": "收藏操作失败",
       "bookmarkedTitle": "收藏",
-      "unreadTotal": "{count} 篇未读"
+      "unreadTotal": "{count} 篇未读",
+      "moreActions": "更多操作"
     },
     "filter": {
       "all": "全部",

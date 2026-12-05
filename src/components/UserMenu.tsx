@@ -75,7 +75,7 @@ export function UserMenu() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center w-10 h-10 rounded-full bg-accent hover:bg-accent-hover text-on-accent font-medium transition-colors focus-ring"
+        className="flex items-center justify-center min-w-11 min-h-11 rounded-full bg-accent hover:bg-accent-hover text-on-accent font-medium transition-colors focus-ring"
         title={session.user?.email || 'User'}
         aria-expanded={isOpen}
         aria-haspopup="true"
@@ -105,7 +105,7 @@ export function UserMenu() {
 
           <button
             onClick={() => handleNavigate('/profile')}
-            className="w-full text-left px-4 py-2 text-sm text-theme-primary hover:bg-theme-surface/80 transition-colors focus-ring"
+            className="tap-target w-full text-left px-4 py-2 text-sm text-theme-primary hover:bg-theme-surface/80 transition-colors focus-ring"
             role="menuitem"
           >
             {t('profile')}
@@ -113,7 +113,7 @@ export function UserMenu() {
 
           <button
             onClick={() => handleNavigate('/settings')}
-            className="w-full text-left px-4 py-2 text-sm text-theme-primary hover:bg-theme-surface/80 transition-colors focus-ring"
+            className="tap-target w-full text-left px-4 py-2 text-sm text-theme-primary hover:bg-theme-surface/80 transition-colors focus-ring"
             role="menuitem"
           >
             {t('settings')}
@@ -122,7 +122,7 @@ export function UserMenu() {
           {session.user?.role && ["ADMIN", "SUPER_ADMIN"].includes(session.user.role) && (
             <button
               onClick={() => handleNavigate('/admin')}
-              className="w-full text-left px-4 py-2 text-sm text-accent hover:bg-theme-surface/80 transition-colors focus-ring"
+              className="tap-target w-full text-left px-4 py-2 text-sm text-accent hover:bg-theme-surface/80 transition-colors focus-ring"
               role="menuitem"
             >
               {t('admin')}
@@ -133,7 +133,7 @@ export function UserMenu() {
 
           <button
             onClick={handleLogout}
-            className="w-full text-left px-4 py-2 text-sm text-danger hover:bg-theme-surface/80 transition-colors focus-ring"
+            className="tap-target w-full text-left px-4 py-2 text-sm text-danger hover:bg-theme-surface/80 transition-colors focus-ring"
             role="menuitem"
           >
             {t('logout')}

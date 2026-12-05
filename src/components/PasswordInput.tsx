@@ -76,7 +76,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           disabled={disabled}
           aria-label={visible ? hideLabel : showLabel}
           aria-pressed={visible}
-          className="absolute inset-y-0 right-0 flex items-center pr-3 text-theme-text-secondary hover:text-theme-primary disabled:opacity-50 disabled:cursor-not-allowed"
+          className="tap-target absolute inset-y-0 right-0 flex items-center justify-center px-3 text-theme-text-secondary hover:text-theme-primary disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {visible ? <EyeSlashIcon /> : <EyeIcon />}
         </button>

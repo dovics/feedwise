@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
 import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
+import { EDGE_WIDTH, resolveSwipe } from "@/lib/client/swipe";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
 import { createSSEParser } from "@/lib/client/sse-parser";
 import { saveListContext } from "@/lib/client/list-context";
@@ -70,6 +71,73 @@ export function HomePage() {
   const signalUnreadRefresh = useCallback(() => {
     setUnreadRefreshSignal((value) => value + 1);
   }, []);
+
+  // Sidebar drawer gestures: a right swipe from the left edge opens it, a left
+  // swipe inside it closes it. `trackRef` only records where the current touch
+  // started; whether it turned into a swipe is decided in `resolveSwipe`, which
+  // ignores mostly-vertical movement so scrolling never opens the drawer.
+  const swipeTrackRef = useRef<{
+    startX: number;
+    startY: number;
+    fromEdge: boolean;
+    insideSidebar: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    // Listeners are only useful on touch devices; keep them off desktops.
+    if (typeof window === "undefined" || !("ontouchstart" in window)) return;
+
+    const onTouchStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      const sidebar = document.getElementById("sidebar");
+      const target = event.target as Node | null;
+      swipeTrackRef.current = {
+        startX: touch.clientX,
+        startY: touch.clientY,
+        fromEdge: touch.clientX <= EDGE_WIDTH,
+        insideSidebar: Boolean(sidebar && target && sidebar.contains(target)),
+      };
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const track = swipeTrackRef.current;
+      swipeTrackRef.current = null;
+      const touch = event.changedTouches[0];
+      if (!track || !touch) return;
+
+      const outcome = resolveSwipe({
+        ...track,
+        endX: touch.clientX,
+        endY: touch.clientY,
+      });
+      if (outcome === "open") {
+        setSidebarOpen(true);
+      } else if (outcome === "close") {
+        setSidebarOpen(false);
+      }
+    };
+
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onTouchStart);
+      document.removeEventListener("touchend", onTouchEnd);
+    };
+  }, []);
+
+  // The overlay and the drawer are `lg:hidden` in CSS but stay mounted below
+  // `lg` only; Escape still has to close the drawer for keyboard users.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
 
   // Fetch items data
   const fetchItems = useCallback(async (
@@ -544,15 +612,18 @@ export function HomePage() {
 
       {/* Navigation */}
       <nav
-        className="sticky top-0 z-50 bg-theme-surface-transparent backdrop-blur-sm border-b border-theme px-6 py-4"
+        className="sticky top-0 z-50 bg-theme-surface-transparent backdrop-blur-sm border-b border-theme px-4 sm:px-6 pb-4"
+        // Matches the reader bar: in a standalone (home-screen) launch the bar
+        // sits under the status bar, so it reserves the notch itself.
+        style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}
         role="navigation"
         aria-label="Main navigation"
       >
-        <div className="max-w-full flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="max-w-full flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 rounded-md hover:bg-theme-surface/50 text-theme-primary transition-colors focus-ring"
+              className="lg:hidden tap-target rounded-md hover:bg-theme-surface/50 text-theme-primary transition-colors focus-ring shrink-0"
               aria-label={sidebarOpen ? "关闭侧边栏" : "打开侧边栏"}
               aria-expanded={sidebarOpen}
               aria-controls="sidebar"
@@ -561,13 +632,13 @@ export function HomePage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <h1 className="text-2xl font-bold text-theme-primary text-wrap-balance">
+            <h1 className="text-xl sm:text-2xl font-bold text-theme-primary text-wrap-balance truncate">
               {t('nav.title')}
               <span aria-hidden="true" className="text-accent">▌</span>
             </h1>
             <Link
               href="/recommended"
-              className="text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 py-1.5 transition-colors focus-ring"
+              className="tap-target inline-flex items-center text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-2 sm:px-3 transition-colors focus-ring whitespace-nowrap"
             >
               {tHome('recommended')}
             </Link>
@@ -578,16 +649,12 @@ export function HomePage() {
 
       <WorkerStatusBanner />
 
-      {/* Mobile sidebar overlay */}
+      {/* Mobile sidebar overlay. Escape is handled by the document-level
+          listener above: this node is `aria-hidden`, so it never sees keys. */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setSidebarOpen(false);
-            }
-          }}
           aria-hidden="true"
         />
       )}
@@ -603,7 +670,7 @@ export function HomePage() {
           role="complementary"
           aria-label="Sidebar"
         >
-          <div className="h-full overflow-y-auto bg-theme-surface lg:bg-transparent p-4 pt-[calc(73px+16px)] lg:p-0 lg:pt-4">
+          <div className="h-full overflow-y-auto bg-theme-surface lg:bg-transparent p-4 pt-[calc(73px+env(safe-area-inset-top)+16px)] lg:p-0 lg:pt-4">
             <div className="lg:sticky lg:top-[73px] lg:h-[calc(100vh-73px)] lg:overflow-y-auto lg:p-6 lg:border-r lg:border-theme lg:bg-theme-surface/50">
               <Sidebar
                 onFeedSelect={handleFeedSelect}
@@ -624,7 +691,7 @@ export function HomePage() {
           id="main-content"
           className="flex-1 lg:ml-80 min-w-0"
         >
-          <div className="max-w-5xl mx-auto px-6 py-8">
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 py-6 sm:py-8">
             <DailySummary
               summary={summary}
               loading={summaryLoading}
@@ -639,8 +706,8 @@ export function HomePage() {
 
             <div className="bg-theme-surface rounded-lg shadow-theme border border-theme">
               <div className="px-4 py-3 border-b border-theme-subtle">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-xl font-semibold text-theme-primary text-wrap-balance">
+                <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-semibold text-theme-primary text-wrap-balance">
                     {itemsTitle}
                     {selectedTag && ` — ${selectedTag}`}
                     {headerUnread > 0 && (
@@ -699,7 +766,7 @@ export function HomePage() {
                           });
                       }}
                       disabled={markingAllRead}
-                      className="px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
+                      className="tap-target px-3 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
                       aria-busy={markingAllRead}
                     >
                       {markingAllRead ? "标记中…" : "全部已读"}
@@ -723,7 +790,7 @@ export function HomePage() {
 
               {markReadError && (
                 <div
-                  className="fixed bottom-4 right-4 z-50 max-w-md"
+                  className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-md"
                   role="alert"
                   aria-live="assertive"
                 >

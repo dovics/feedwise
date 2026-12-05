@@ -414,36 +414,42 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 z-40 bg-theme-surface-transparent backdrop-blur-sm border-b border-theme px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
+      <nav
+        className="fixed top-0 left-0 right-0 z-40 bg-theme-surface-transparent backdrop-blur-sm border-b border-theme px-4 sm:px-6 pb-4"
+        // In a home-screen (standalone) launch the bar is painted under the
+        // status bar / notch, so it reserves that strip itself. On desktop and
+        // every non-notched device `env()` is 0, leaving the old 16px.
+        style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}
+      >
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
               onClick={() => router.push("/")}
               aria-keyshortcuts="Escape"
               title={`${tReader('backToList')} (Esc)`}
-              className="text-theme-secondary hover:text-theme-primary flex items-center gap-2"
+              className="tap-target text-theme-secondary hover:text-theme-primary flex items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
               {tReader('backToList')}
             </button>
-            <span className="text-theme-primary font-medium">{tNav('title')}</span>
+            <span className="text-theme-primary font-medium hidden sm:inline">{tNav('title')}</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4 shrink-0">
             <BookmarkButton bookmarked={item.bookmarked} onToggle={handleBookmark} />
             <RatingButtons rating={item.rating ?? null} onRate={handleRate} />
             <button
               onClick={() => setSettingsOpen(true)}
-              className="px-4 py-2 text-sm text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-2"
+              className="tap-target px-2 sm:px-4 text-sm text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 001.066 2.573c-.94-1.543.826-3.31 2.37-2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-1.066 2.573c.94-1.543-.826-3.31-2.37-2.37a1.724 1.724 0 00-1.065 2.573c.426-1.756-2.924-1.756-3.35 0a1.724 1.724 0 00-1.066 2.573c.94-1.543-.826-3.31-2.37-2.37a1.724 1.724 0 00-1.065 2.572c-.426 1.756 2.924 1.756 3.35 0a1.724 1.724 0 00-1.066-2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 001.065-2.572c1.756-.426 1.756-2.924 0-3.35a1.724 1.724 0 00-1.066 2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              {t('reader.settings')}
+              <span className="hidden sm:inline">{t('reader.settings')}</span>
             </button>
-            <span className="text-theme-primary hidden sm:inline">
+            <span className="text-theme-primary hidden lg:inline">
               {session.user.email}
             </span>
           </div>
@@ -451,7 +457,9 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
       </nav>
 
       <div
-        className="pt-20"
+        // The bar grows by the safe-area inset, so the article must start
+        // below it rather than at a fixed `pt-20`.
+        style={{ paddingTop: "calc(5rem + env(safe-area-inset-top))" }}
         onClickCapture={(event) => {
           // ReaderContent owns the "view original" anchor. Rather than reaching
           // into that component, report the click here through event

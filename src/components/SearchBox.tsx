@@ -230,14 +230,14 @@ export function SearchBox({
             onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder={placeholder || t('search.placeholder') || "搜索..."}
-            className="block w-full pl-10 pr-10 py-2 border border-theme rounded-md leading-5 bg-theme-background placeholder-theme-secondary text-theme-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent sm:text-sm transition-colors"
+            className="tap-target block w-full pl-10 pr-10 border border-theme rounded-md leading-5 bg-theme-background placeholder-theme-secondary text-theme-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent sm:text-sm transition-colors"
             aria-label="搜索文章"
             aria-busy={isSearching}
           />
           {query && (
             <button
               onClick={handleClear}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-theme-secondary hover:text-theme-primary transition-colors focus-ring rounded-md"
+              className="tap-target absolute inset-y-0 right-0 w-11 min-w-11 flex items-center justify-center text-theme-secondary hover:text-theme-primary transition-colors focus-ring rounded-md"
               aria-label="清除搜索"
               type="button"
             >
@@ -261,7 +261,7 @@ export function SearchBox({
         <select
           value={searchScope}
           onChange={handleScopeChange}
-          className="px-3 py-2 border border-theme rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
+          className="tap-target px-2 sm:px-3 border border-theme rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
           aria-label="搜索范围"
         >
           <option value="all">{t('search.scope.all') || '全部'}</option>
@@ -309,7 +309,7 @@ export function SearchBox({
               key={term}
               type="button"
               onMouseDown={(e) => handleSuggestionMouseDown(e, term)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-theme-primary hover:bg-accent/10 transition-colors"
+              className="tap-target flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-theme-primary hover:bg-accent/10 transition-colors"
             >
               <svg
                 className="h-4 w-4 shrink-0 text-theme-secondary"
@@ -334,7 +334,7 @@ export function SearchBox({
               e.preventDefault();
               handleClearHistory();
             }}
-            className="w-full border-t border-theme px-3 py-2 text-left text-xs text-theme-secondary hover:text-theme-primary transition-colors"
+            className="tap-target w-full border-t border-theme px-3 py-2 text-left text-xs text-theme-secondary hover:text-theme-primary transition-colors"
           >
             {t('search.clearHistory') || '清除搜索历史'}
           </button>

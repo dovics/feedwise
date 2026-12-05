@@ -99,7 +99,8 @@
       "bookmarked": "Saved",
       "bookmarkError": "Failed to update bookmark",
       "bookmarkedTitle": "Saved",
-      "unreadTotal": "{count} unread"
+      "unreadTotal": "{count} unread",
+      "moreActions": "More actions"
     },
     "filter": {
       "all": "All",

@@ -17,7 +17,7 @@ export function SortToggle({ value, onChange }: SortToggleProps) {
   const t = useTranslations("home");
 
   const buttonClass = (isActive: boolean) =>
-    `px-3 py-1.5 text-sm font-medium rounded-md transition-colors focus-ring ${
+    `tap-target inline-flex items-center justify-center px-3 text-sm font-medium rounded-md transition-colors focus-ring ${
       isActive
         ? "bg-accent/20 text-accent"
         : "text-theme-secondary hover:bg-accent/10 hover:text-accent"

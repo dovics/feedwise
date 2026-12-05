@@ -22,7 +22,7 @@ export function BookmarkButton({
 }: BookmarkButtonProps) {
   const t = useTranslations("home.items");
 
-  const sizeClass = size === "sm" ? "px-1.5 py-1 text-xs" : "px-2 py-1 text-sm";
+  const sizeClass = size === "sm" ? "px-1.5 text-xs" : "px-2 text-sm";
 
   return (
     <button
@@ -32,7 +32,7 @@ export function BookmarkButton({
       aria-label={bookmarked ? t("bookmarkRemove") : t("bookmark")}
       aria-pressed={bookmarked}
       title={bookmarked ? t("bookmarkRemove") : t("bookmark")}
-      className={`${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`tap-target inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
         bookmarked
           ? "text-accent bg-accent/20"
           : "text-theme-secondary hover:bg-accent/10 hover:text-accent"

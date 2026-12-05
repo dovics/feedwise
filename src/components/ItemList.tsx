@@ -4,6 +4,7 @@ import { Item } from "@/types/item";
 import { useTranslations } from "next-intl";
 import { RatingButtons } from "@/components/RatingButtons";
 import { BookmarkButton } from "@/components/BookmarkButton";
+import { ItemRowMenu } from "@/components/ItemRowMenu";
 import { reportItemEvent } from "@/lib/client/item-events";
 
 interface ItemListProps {
@@ -83,13 +84,13 @@ export function ItemList({
                 )}
                 <span className="line-clamp-2 min-w-0 flex-1">{item.title}</span>
               </a>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-1.5 flex-shrink-0">
                 <a
                   href={item.link}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => reportItemEvent(item.id, "OPEN_EXTERNAL")}
-                  className="px-2 py-1 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                  className="tap-target px-2 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   title="打开原文"
                   aria-label={`Open original article: ${item.title} (opens in new tab)`}
                 >
@@ -109,29 +110,48 @@ export function ItemList({
                   </svg>
                   原文
                 </a>
-                {onBookmarkItem && (
-                  <BookmarkButton
-                    bookmarked={item.bookmarked}
-                    onToggle={(bookmarked) => onBookmarkItem(item.id, bookmarked)}
-                    size="sm"
-                  />
-                )}
-                {onRateItem && (
-                  <RatingButtons
-                    rating={item.rating}
-                    onRate={(value) => onRateItem(item.id, value)}
-                    size="sm"
-                  />
-                )}
+                {/* Rating and bookmark are the two actions that do not fit a
+                    375px row; below `sm` they live in ItemRowMenu instead. */}
+                <div
+                  data-row-actions-desktop
+                  className="hidden sm:flex items-center gap-2"
+                >
+                  {onBookmarkItem && (
+                    <BookmarkButton
+                      bookmarked={item.bookmarked}
+                      onToggle={(bookmarked) => onBookmarkItem(item.id, bookmarked)}
+                      size="sm"
+                    />
+                  )}
+                  {onRateItem && (
+                    <RatingButtons
+                      rating={item.rating}
+                      onRate={(value) => onRateItem(item.id, value)}
+                      size="sm"
+                    />
+                  )}
+                </div>
                 {!item.read && (
                   <button
                     onClick={() => onMarkAsRead(item.id, "dismiss")}
-                    className="px-2 py-1 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                    className="tap-target inline-flex items-center justify-center rounded-md text-xs text-accent hover:bg-accent/10 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                     title={tHome('items.markAsRead')}
                     aria-label={`Mark ${item.title} as read`}
                   >
                     ✓
                   </button>
+                )}
+                {(onRateItem || onBookmarkItem) && (
+                  <ItemRowMenu
+                    rating={item.rating}
+                    bookmarked={item.bookmarked}
+                    onRate={onRateItem ? (value) => onRateItem(item.id, value) : undefined}
+                    onBookmark={
+                      onBookmarkItem
+                        ? (bookmarked) => onBookmarkItem(item.id, bookmarked)
+                        : undefined
+                    }
+                  />
                 )}
               </div>
             </div>

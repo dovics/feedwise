@@ -57,10 +57,14 @@ export function ReaderContent({
 
   return (
     <article
-      className="max-w-4xl mx-auto py-8 px-6 min-h-screen transition-colors duration-200"
+      className="max-w-full sm:max-w-2xl lg:max-w-4xl mx-auto py-8 px-4 sm:px-6 min-h-screen transition-colors duration-200"
       style={{
         backgroundColor: settings.backgroundColor,
-        color: settings.textColor
+        color: settings.textColor,
+        // The iPhone home indicator overlays the last ~34px of the viewport in
+        // standalone mode. `env()` resolves because layout.tsx exports
+        // `viewportFit: "cover"`; on other devices it is 0.
+        paddingBottom: "calc(2rem + env(safe-area-inset-bottom))",
       }}
     >
       {navigation && (
@@ -104,7 +108,7 @@ export function ReaderContent({
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block text-sm opacity-70 hover:opacity-100 transition-opacity underline"
+            className="tap-target inline-flex items-center text-sm opacity-70 hover:opacity-100 transition-opacity underline"
             style={{ fontFamily: settings.fontFamily }}
           >
             {t("viewOriginal")}

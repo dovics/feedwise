@@ -18,10 +18,10 @@ export function RatingButtons({
   const t = useTranslations("home.items");
 
   const active = rating ?? null;
-  const sizeClass = size === "sm" ? "px-1.5 py-1 text-xs" : "px-2 py-1 text-sm";
+  const sizeClass = size === "sm" ? "px-1.5 text-xs" : "px-2 text-sm";
 
   const buttonClass = (isActive: boolean) =>
-    `${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+    `tap-target inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
       isActive
         ? "bg-accent/20 text-accent"
         : "text-theme-secondary hover:bg-accent/10 hover:text-accent"

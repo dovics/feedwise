@@ -28,7 +28,7 @@ export function FilterTabs({ currentFilter, onFilterChange }: FilterTabsProps) {
         <button
           key={filter.value}
           onClick={() => onFilterChange(filter.value)}
-          className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+          className={`tap-target inline-flex items-center justify-center px-3 text-sm font-medium rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
             currentFilter === filter.value
               ? "bg-accent text-on-accent"
               : "bg-theme-surface text-theme-primary hover:bg-theme-surface/80"

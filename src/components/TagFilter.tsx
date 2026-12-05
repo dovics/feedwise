@@ -29,7 +29,7 @@ export function TagFilter({ tags, selectedTag, onTagClick, unreadCounts }: TagFi
       >
         <button
           onClick={() => onTagClick(null)}
-          className={`px-3 py-1.5 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+          className={`tap-target inline-flex items-center justify-center px-3 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
             selectedTag === null
               ? "bg-accent text-on-accent font-medium"
               : "bg-theme-surface text-theme-primary hover:bg-theme-surface/80"
@@ -45,7 +45,7 @@ export function TagFilter({ tags, selectedTag, onTagClick, unreadCounts }: TagFi
             <button
               key={tag}
               onClick={() => onTagClick(tag)}
-              className={`px-3 py-1.5 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+              className={`tap-target inline-flex items-center justify-center px-3 text-sm rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
                 selectedTag === tag
                   ? "bg-accent text-on-accent font-medium"
                   : "bg-theme-surface text-theme-primary hover:bg-theme-surface/80"

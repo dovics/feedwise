@@ -240,7 +240,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
             {historyHref && (
               <Link
                 href={historyHref}
-                className="px-3 py-2 text-sm font-medium text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors focus-ring"
+                className="tap-target inline-flex items-center justify-center px-3 text-sm font-medium text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors focus-ring"
               >
                 {tSummary("history")}
               </Link>
@@ -248,7 +248,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
             <button
               onClick={summary ? onRegenerate : onRefresh}
               disabled={loading || isStreaming}
-              className="px-4 py-2 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="tap-target px-3 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               title={summary ? tSummary("regenerate") : tSummary("refresh")}
             >
               {(loading || isStreaming) ? (
@@ -287,7 +287,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
             </button>
             <button
               onClick={() => setExpanded(!expanded)}
-              className="px-3 py-2 text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors"
+              className="tap-target inline-flex items-center justify-center px-3 text-theme-secondary hover:bg-theme-surface/50 rounded-md transition-colors"
               title={expanded ? tSummary("collapse") : tSummary("expand")}
             >
               <svg
@@ -397,7 +397,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 <p>{tSummary("noSummaryHint")}</p>
                 <Link
                   href={historyHref}
-                  className="text-accent hover:underline font-medium"
+                  className="tap-target inline-flex items-center text-accent hover:underline font-medium"
                 >
                   {tSummary("browseHistory")}
                 </Link>

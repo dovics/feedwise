@@ -131,7 +131,7 @@ export default function SignUp() {
           <div>
             <button
               type="submit"
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md bg-accent hover:bg-accent-hover text-on-accent focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
+              className="tap-target group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md bg-accent hover:bg-accent-hover text-on-accent focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
             >
               {t('button')}
             </button>
@@ -140,7 +140,7 @@ export default function SignUp() {
           <div className="text-center">
             <Link
               href="/auth/signin"
-              className="font-medium text-theme-primary hover:text-theme-secondary"
+              className="tap-target inline-flex items-center justify-center font-medium text-theme-primary hover:text-theme-secondary"
             >
               {t('hasAccount')} <span className="font-semibold">{t('signIn')}</span>
             </Link>
