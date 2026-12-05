@@ -170,6 +170,30 @@ export default function AdminPanel() {
             description: "同步批处理大小"
           },
           {
+            id: "max_items_per_feed",
+            key: "max_items_per_feed",
+            value: "300",
+            description: "每个订阅源保留的最大文章数量（超出时删除最旧的条目）"
+          },
+          {
+            id: "CONTENT_FETCH_ENABLED",
+            key: "CONTENT_FETCH_ENABLED",
+            value: "true",
+            description: "是否抓取文章正文（阅读页优先显示正文）"
+          },
+          {
+            id: "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE",
+            key: "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE",
+            value: "100",
+            description: "每轮正文抓取的最大条目数"
+          },
+          {
+            id: "CONTENT_FETCH_HOST_BLOCKLIST",
+            key: "CONTENT_FETCH_HOST_BLOCKLIST",
+            value: "t.me,telegram.*,news.ycombinator.com,producthunt.com,v2ex.com",
+            description: "不抓取正文的域名（逗号分隔，支持 * 通配）"
+          },
+          {
             id: "EMBEDDING_ENABLED",
             key: "EMBEDDING_ENABLED",
             value: "true",
@@ -432,6 +456,22 @@ export default function AdminPanel() {
                     break;
                   case "SYNC_BATCH_SIZE":
                     title = "同步批处理大小";
+                    isText = true;
+                    break;
+                  case "max_items_per_feed":
+                    title = "每源保留文章上限";
+                    isText = true;
+                    break;
+                  case "CONTENT_FETCH_ENABLED":
+                    title = "抓取文章正文";
+                    isToggle = true;
+                    break;
+                  case "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE":
+                    title = "每轮正文抓取条目数";
+                    isText = true;
+                    break;
+                  case "CONTENT_FETCH_HOST_BLOCKLIST":
+                    title = "不抓取正文的域名";
                     isText = true;
                     break;
                   case "EMBEDDING_ENABLED":

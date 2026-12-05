@@ -31,6 +31,15 @@ describe("mergeSyncConfig", () => {
     expect(mergeSyncConfig([])).toEqual(DEFAULT_SYNC_CONFIG);
   });
 
+  it("defaults content fetching on, at 100 per cycle, with the known blocklist", () => {
+    const c = mergeSyncConfig([]);
+    expect(c.contentFetchEnabled).toBe(true);
+    expect(c.contentFetchMaxItemsPerCycle).toBe(100);
+    expect(c.contentFetchHostBlocklist).toContain("t.me");
+    expect(c.contentFetchHostBlocklist).toContain("telegram.*");
+    expect(c.maxItemsPerFeed).toBe(300);
+  });
+
   it("only accepts literal true/false for booleans", () => {
     const c = mergeSyncConfig([
       { key: "EMBEDDING_ENABLED", value: "TRUE" },
@@ -67,6 +76,10 @@ describe("mergeSyncConfig", () => {
       { key: "RATING_HALF_LIFE_DAYS", value: "45" },
       { key: "SCORE_MIN_INTERVAL_MINUTES", value: "5" },
       { key: "RECOMMEND_MIN_SCORE", value: "0.7" },
+      { key: "CONTENT_FETCH_ENABLED", value: "false" },
+      { key: "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE", value: "50" },
+      { key: "CONTENT_FETCH_HOST_BLOCKLIST", value: "t.me,telegram.*" },
+      { key: "max_items_per_feed", value: "250" },
     ]);
     expect(c).toEqual({
       intervalMinutes: 15,
@@ -85,6 +98,10 @@ describe("mergeSyncConfig", () => {
       ratingHalfLifeDays: 45,
       scoreMinIntervalMinutes: 5,
       recommendMinScore: 0.7,
+      contentFetchEnabled: false,
+      contentFetchMaxItemsPerCycle: 50,
+      contentFetchHostBlocklist: "t.me,telegram.*",
+      maxItemsPerFeed: 250,
     });
   });
 });

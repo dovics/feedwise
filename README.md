@@ -98,6 +98,28 @@ The standalone server listens on `$HOSTNAME`; compose pins `HOSTNAME=0.0.0.0`
 because Docker otherwise sets it to the container ID and the healthcheck's
 `127.0.0.1` probe is refused.
 
+### Full-article fetching
+
+The reader shows the full article body, not just the feed's teaser. The worker
+fetches each item's `link`, extracts the main content with Readability, runs it
+through a whitelist sanitizer (`src/lib/sanitize-html.ts`) and stores the
+result in `Item.content`. `Item.description` and `Item.contentHash` are never
+overwritten: the hash is the cross-user embedding/AI-score cache key.
+
+The reader is a client component, so the sanitized HTML is prepared on the
+server (`GET /api/items/[id]`); list responses only carry a small sanitized
+`teaserHtml` for an instant first paint.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `CONTENT_FETCH_ENABLED` | `true` | Turn body fetching off entirely |
+| `CONTENT_FETCH_MAX_ITEMS_PER_CYCLE` | `100` | Items pulled per worker cycle |
+| `CONTENT_FETCH_HOST_BLOCKLIST` | `t.me,telegram.*,news.ycombinator.com,producthunt.com,v2ex.com` | Hosts marked `SKIPPED` without a request; comma-separated, `*` allowed |
+| `max_items_per_feed` | `300` | Per-feed row cap; the oldest items are deleted past it |
+
+A body under 200 visible characters counts as an extraction failure (navigation
+page, paywall stub). Items are retried up to 3 times, then marked `SKIPPED`.
+
 
 ## 📄 License
 

@@ -57,6 +57,7 @@ async function main(): Promise<void> {
               `[worker] cycle done in ${stats.durationMs}ms: ` +
                 `${stats.feedsProcessed} feeds, ${stats.newItems} new items, ` +
                 `${stats.feedErrors} feed errors, ` +
+                `${stats.contents.processed} article bodies, ` +
                 `${stats.embeddings.processed} embeddings, ` +
                 `${stats.aiScores.processed} AI scores, ` +
                 `${stats.usersScored} users rescored`,

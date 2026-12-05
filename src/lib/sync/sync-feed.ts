@@ -72,6 +72,63 @@ function errorMessage(error: unknown): string {
 }
 
 /**
+ * Enforces `maxItemsPerFeed` for one feed by deleting its oldest rows beyond
+ * the cap. "Oldest" is `pubDate` when present and `createdAt` otherwise — the
+ * two are coalesced in SQL so undated items sort by insertion time instead of
+ * being lumped at one end.
+ *
+ * Cache rows (embeddings / scores) that only the evicted items referenced are
+ * deleted immediately; `cleanupOrphanCaches` would eventually collect them, but
+ * waiting up to 30 days for rows that can never be hit again is wasteful.
+ * Returns the number of deleted items.
+ */
+async function trimFeedToCap(feedId: string, cap: number): Promise<number> {
+  const survivors = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT "id"
+    FROM "item"
+    WHERE "feed_id" = ${feedId}
+    ORDER BY COALESCE("pub_date", "created_at") DESC, "id" DESC
+    LIMIT ${cap}
+  `;
+
+  const evicted = await prisma.item.findMany({
+    where: {
+      feedId,
+      ...(survivors.length > 0 ? { id: { notIn: survivors.map((row) => row.id) } } : {}),
+    },
+    select: { id: true, contentHash: true },
+  });
+  if (evicted.length === 0) {
+    return 0;
+  }
+
+  const evictedHashes = [...new Set(
+    evicted.map((row) => row.contentHash).filter((hash): hash is string => hash !== null),
+  )];
+
+  await prisma.item.deleteMany({ where: { id: { in: evicted.map((row) => row.id) } } });
+
+  if (evictedHashes.length > 0) {
+    const stillReferenced = new Set(
+      (
+        await prisma.item.findMany({
+          where: { contentHash: { in: evictedHashes } },
+          select: { contentHash: true },
+          distinct: ["contentHash"],
+        })
+      ).map((row) => row.contentHash),
+    );
+    const orphaned = evictedHashes.filter((hash) => !stillReferenced.has(hash));
+    if (orphaned.length > 0) {
+      await prisma.contentEmbedding.deleteMany({ where: { hash: { in: orphaned } } });
+      await prisma.contentScore.deleteMany({ where: { hash: { in: orphaned } } });
+    }
+  }
+
+  return evicted.length;
+}
+
+/**
  * Records a failed sync attempt and schedules the next one with exponential
  * backoff: `5min * 2^priorFailures`, capped at 6 hours. The prior count is used
  * so the first failure waits 5 minutes.
@@ -223,6 +280,17 @@ export async function syncFeed(
     data: toCreate,
     skipDuplicates: true,
   });
+
+  // Keep the feed bounded. Runs before the feed row update so a trim failure
+  // still records the fetch; the count is logged rather than returned because
+  // callers only report how many items were added.
+  const cap = Math.max(1, Math.floor(config.maxItemsPerFeed));
+  const evicted = await trimFeedToCap(feed.id, cap);
+  if (evicted > 0) {
+    console.log(
+      `[sync] feed ${feed.id} trimmed ${evicted} item(s) over the ${cap} cap`,
+    );
+  }
 
   await prisma.feed.update({
     where: { id: feed.id },

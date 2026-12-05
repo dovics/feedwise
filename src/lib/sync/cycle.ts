@@ -1,5 +1,6 @@
 import type { QueueResult as AiScoreQueueResult } from "./ai-score-queue";
 import type { SyncConfig } from "./config";
+import type { QueueResult as ContentQueueResult } from "./content-queue";
 import type { QueueResult as EmbeddingQueueResult } from "./embedding-queue";
 import { mapWithConcurrency } from "./map-concurrency";
 import type { SyncFeedResult } from "./sync-feed";
@@ -21,6 +22,7 @@ export interface CycleStats {
   feedsProcessed: number;
   newItems: number;
   feedErrors: number;
+  contents: ContentQueueResult;
   embeddings: EmbeddingQueueResult;
   aiScores: AiScoreQueueResult;
   usersScored: number;
@@ -40,6 +42,7 @@ export interface CycleDeps {
     feedId: string,
     options: { now: Date; config: SyncConfig },
   ): Promise<SyncFeedResult>;
+  processContentQueue(config: SyncConfig): Promise<ContentQueueResult>;
   processEmbeddingQueue(config: SyncConfig): Promise<EmbeddingQueueResult>;
   processAiScoreQueue(config: SyncConfig): Promise<AiScoreQueueResult>;
   listUsersToScore(now: Date, config: SyncConfig): Promise<string[]>;
@@ -77,6 +80,11 @@ const defaultDeps: CycleDeps = {
   async syncFeed(feedId, options) {
     const { syncFeed } = await import("./sync-feed");
     return syncFeed(feedId, options);
+  },
+
+  async processContentQueue(config) {
+    const { processContentQueue } = await import("./content-queue");
+    return processContentQueue(config);
   },
 
   async processEmbeddingQueue(config) {
@@ -143,8 +151,8 @@ const defaultDeps: CycleDeps = {
 
 /**
  * Processes due feeds in `config.batchSize` batches until none remain or the
- * 8-minute feed budget is spent, then drains the embedding and AI queues,
- * rescores dirty users, prunes orphaned caches, and finally writes the
+ * 8-minute feed budget is spent, then drains the content, embedding and AI
+ * queues, rescores dirty users, prunes orphaned caches, and finally writes the
  * heartbeat. A single feed failure is counted and logged but never aborts the
  * other phases.
  */
@@ -211,6 +219,16 @@ export async function runSyncCycle(
   // failure must not prevent the heartbeat write (an absent heartbeat marks
   // the worker as stopped even though it is alive). A failed phase contributes
   // a zeroed result and the cycle keeps the stats accumulated so far.
+  // Content fetching runs first: it fills the reader body, which is what the
+  // user sees next, and is independent of the embedding and scoring queues.
+  let contents: ContentQueueResult;
+  try {
+    contents = await deps.processContentQueue(config);
+  } catch (error) {
+    console.error("[sync] content queue failed", error);
+    contents = { processed: 0, failed: 0, skipped: 0 };
+  }
+
   let embeddings: EmbeddingQueueResult;
   try {
     embeddings = await deps.processEmbeddingQueue(config);
@@ -256,6 +274,7 @@ export async function runSyncCycle(
     feedsProcessed,
     newItems,
     feedErrors,
+    contents,
     embeddings,
     aiScores,
     usersScored,

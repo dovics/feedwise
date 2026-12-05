@@ -17,7 +17,27 @@ export interface SyncConfig {
   ratingHalfLifeDays: number;
   scoreMinIntervalMinutes: number;
   recommendMinScore: number;
+  /** Whether the worker fetches full article bodies (R7). */
+  contentFetchEnabled: boolean;
+  /** Items pulled into one content-queue run. */
+  contentFetchMaxItemsPerCycle: number;
+  /** Comma-separated host patterns whose items are skipped without a fetch. */
+  contentFetchHostBlocklist: string;
+  /**
+   * Per-feed item cap enforced while syncing. Historically defined but never
+   * read (`max_items_per_feed`); now applied so growing feeds do not store an
+   * unbounded article history.
+   */
+  maxItemsPerFeed: number;
 }
+
+/**
+ * Sources whose items have no fetchable article body (Telegram channels, the
+ * HN and Product Hunt front pages, V2EX threads). They made up 87% of the
+ * existing rows when R7 was planned, so fetching them would be pure waste.
+ */
+export const DEFAULT_CONTENT_HOST_BLOCKLIST =
+  "t.me,telegram.*,news.ycombinator.com,producthunt.com,v2ex.com";
 
 /**
  * Runtime switches and thresholds for sync/scoring. Scoring weights (W_*) are
@@ -41,6 +61,10 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = Object.freeze({
   ratingHalfLifeDays: 90,
   scoreMinIntervalMinutes: 10,
   recommendMinScore: 0.55,
+  contentFetchEnabled: true,
+  contentFetchMaxItemsPerCycle: 100,
+  contentFetchHostBlocklist: DEFAULT_CONTENT_HOST_BLOCKLIST,
+  maxItemsPerFeed: 300,
 });
 
 export interface SyncConfigRow {
@@ -208,6 +232,26 @@ export function mergeSyncConfig(rows: SyncConfigRow[]): SyncConfig {
       values,
       "RECOMMEND_MIN_SCORE",
       DEFAULT_SYNC_CONFIG.recommendMinScore,
+    ),
+    contentFetchEnabled: resolveBoolean(
+      values,
+      "CONTENT_FETCH_ENABLED",
+      DEFAULT_SYNC_CONFIG.contentFetchEnabled,
+    ),
+    contentFetchMaxItemsPerCycle: resolveNumber(
+      values,
+      "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE",
+      DEFAULT_SYNC_CONFIG.contentFetchMaxItemsPerCycle,
+    ),
+    contentFetchHostBlocklist: resolveString(
+      values,
+      "CONTENT_FETCH_HOST_BLOCKLIST",
+      DEFAULT_SYNC_CONFIG.contentFetchHostBlocklist,
+    ),
+    maxItemsPerFeed: resolveNumber(
+      values,
+      "max_items_per_feed",
+      DEFAULT_SYNC_CONFIG.maxItemsPerFeed,
     ),
   };
 }

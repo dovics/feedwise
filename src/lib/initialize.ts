@@ -31,8 +31,25 @@ const DEFAULT_SYSTEM_CONFIGS: SystemConfigItem[] = [
   },
   {
     key: "max_items_per_feed",
-    value: process.env.MAX_ITEMS_PER_FEED || "100",
-    description: "每个订阅源保留的最大文章数量"
+    value: process.env.MAX_ITEMS_PER_FEED || "300",
+    description: "每个订阅源保留的最大文章数量（超出时删除最旧的条目）"
+  },
+  {
+    key: "CONTENT_FETCH_ENABLED",
+    value: process.env.CONTENT_FETCH_ENABLED || "true",
+    description: "是否抓取文章正文（阅读页优先显示正文）"
+  },
+  {
+    key: "CONTENT_FETCH_MAX_ITEMS_PER_CYCLE",
+    value: process.env.CONTENT_FETCH_MAX_ITEMS_PER_CYCLE || "100",
+    description: "每轮正文抓取的最大条目数"
+  },
+  {
+    key: "CONTENT_FETCH_HOST_BLOCKLIST",
+    value:
+      process.env.CONTENT_FETCH_HOST_BLOCKLIST ||
+      "t.me,telegram.*,news.ycombinator.com,producthunt.com,v2ex.com",
+    description: "不抓取正文的域名（逗号分隔，支持 * 通配）"
   },
   {
     key: "SYNC_INTERVAL_MINUTES",

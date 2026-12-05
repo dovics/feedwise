@@ -16,7 +16,7 @@ const config: SyncConfig = {
  * recorded call order is the contract the worker relies on.
  */
 describe("runSyncCycle", () => {
-  it("runs sync, embedding, AI, scoring, cleanup and heartbeat in order", async () => {
+  it("runs sync, content, embedding, AI, scoring, cleanup and heartbeat in order", async () => {
     const calls: string[] = [];
 
     const stats = await runSyncCycle(config, {
@@ -24,6 +24,10 @@ describe("runSyncCycle", () => {
       syncFeed: async () => {
         calls.push("sync");
         return { status: "new", newItems: 1, userIds: ["u1"] };
+      },
+      processContentQueue: async () => {
+        calls.push("content");
+        return { processed: 1, failed: 0, skipped: 0 };
       },
       processEmbeddingQueue: async () => {
         calls.push("embedding");
@@ -48,6 +52,7 @@ describe("runSyncCycle", () => {
 
     expect(calls).toEqual([
       "sync",
+      "content",
       "embedding",
       "ai",
       "score",
@@ -59,6 +64,7 @@ describe("runSyncCycle", () => {
       newItems: 1,
       feedErrors: 0,
       usersScored: 1,
+      contents: { processed: 1, failed: 0, skipped: 0 },
       embeddings: { processed: 1, failed: 0, skipped: 0 },
       aiScores: { processed: 1, failed: 0, skipped: 0 },
     });
@@ -84,6 +90,7 @@ describe("runSyncCycle", () => {
         }
         return { status: "new", newItems: 2, userIds: ["u1"] };
       },
+      processContentQueue: async () => ({ processed: 0, failed: 0, skipped: 0 }),
       processEmbeddingQueue: async () => ({
         processed: 0,
         failed: 0,
@@ -111,6 +118,10 @@ describe("runSyncCycle", () => {
         calls.push("sync");
         return { status: "new", newItems: 1, userIds: ["u1"] };
       },
+      processContentQueue: async () => {
+        calls.push("content");
+        throw new Error("content fetch unavailable");
+      },
       processEmbeddingQueue: async () => {
         calls.push("embedding");
         throw new Error("embeddings unavailable");
@@ -136,6 +147,7 @@ describe("runSyncCycle", () => {
 
     expect(calls).toEqual([
       "sync",
+      "content",
       "embedding",
       "ai",
       "score",
@@ -143,6 +155,7 @@ describe("runSyncCycle", () => {
       "heartbeat",
     ]);
     // Failed phases contribute zeroed results without losing earlier stats.
+    expect(stats.contents).toEqual({ processed: 0, failed: 0, skipped: 0 });
     expect(stats.embeddings).toEqual({ processed: 0, failed: 0, skipped: 0 });
     expect(stats.aiScores).toEqual({ processed: 0, failed: 0, skipped: 0 });
     expect(stats.feedsProcessed).toBe(1);

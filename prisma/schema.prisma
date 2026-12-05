@@ -35,6 +35,14 @@ enum AIScoreStatus {
   SKIPPED
 }
 
+/// Lifecycle of the fetched full-article body (`Item.content`).
+enum ContentStatus {
+  PENDING
+  DONE
+  SKIPPED
+  FAILED
+}
+
 enum ItemEventType {
   OPEN_READER
   OPEN_EXTERNAL
@@ -112,6 +120,12 @@ model Item {
   embeddingAttempts Int             @default(0) @map("embedding_attempts")
   aiScoreStatus     AIScoreStatus   @default(PENDING) @map("ai_score_status")
   aiScoreAttempts   Int             @default(0) @map("ai_score_attempts")
+  /// Sanitized full-article HTML fetched from `link`. Never overwrites
+  /// `description`, and is deliberately excluded from `contentHash`.
+  content           String?         @map("content") @db.Text
+  contentStatus     ContentStatus   @default(PENDING) @map("content_status")
+  contentAttempts   Int             @default(0) @map("content_attempts")
+  contentFetchedAt  DateTime?       @map("content_fetched_at")
   priorityScore     Float           @default(0) @map("priority_score")
   scoreUpdatedAt    DateTime?       @map("score_updated_at")
   ratings           ItemRating[]
@@ -128,6 +142,7 @@ model Item {
   @@index([contentHash])
   @@index([embeddingStatus])
   @@index([aiScoreStatus])
+  @@index([contentStatus])
   @@index([feedId, priorityScore])
   @@index([read, priorityScore])
   @@map("item")

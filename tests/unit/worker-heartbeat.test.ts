@@ -23,6 +23,7 @@ const stats: CycleStats = {
   feedsProcessed: 3,
   newItems: 5,
   feedErrors: 0,
+  contents: { processed: 4, failed: 0, skipped: 1 },
   embeddings: { processed: 1, failed: 0, skipped: 0 },
   aiScores: { processed: 2, failed: 0, skipped: 0 },
   usersScored: 1,
