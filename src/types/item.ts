@@ -3,6 +3,10 @@ export interface Item {
   title: string;
   link: string;
   description: string;
+  /** Sanitized reader HTML. Present on the reader route only. */
+  contentHtml?: string | null;
+  /** Sanitized description teaser for instant reader paint from a list cache. */
+  teaserHtml?: string | null;
   pubDate: string;
   read: boolean;
   priorityScore?: number;

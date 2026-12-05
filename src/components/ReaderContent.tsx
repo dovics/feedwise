@@ -2,8 +2,12 @@ import { ThemeSettings } from "@/types/reader";
 
 interface ReaderContentProps {
   title: string;
-  description: string;
-  link: string;
+  /**
+   * Sanitized article HTML, built server-side by `buildReaderHtml` (the API
+   * already resolved `content` vs `description` and the base URL).
+   */
+  html: string;
+  link: string | null;
   feedTitle: string;
   pubDate: string;
   settings: ThemeSettings;
@@ -11,16 +15,12 @@ interface ReaderContentProps {
 
 export function ReaderContent({
   title,
-  description,
+  html,
   link,
   feedTitle,
   pubDate,
   settings
 }: ReaderContentProps) {
-  const processedDescription = (description || "")
-    .replace(/<[^>]*>/g, "")
-    .trim();
-
   return (
     <article
       className="max-w-4xl mx-auto py-8 px-6 min-h-screen transition-colors duration-200"
@@ -52,35 +52,30 @@ export function ReaderContent({
         >
           {title}
         </h1>
-        <a
-          href={link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block text-sm opacity-70 hover:opacity-100 transition-opacity underline"
-          style={{ fontFamily: settings.fontFamily }}
-        >
-          在原网站查看 →
-        </a>
+        {link && (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block text-sm opacity-70 hover:opacity-100 transition-opacity underline"
+            style={{ fontFamily: settings.fontFamily }}
+          >
+            在原网站查看 →
+          </a>
+        )}
       </header>
 
       <div
-        className="prose max-w-none"
+        className="reader-body prose max-w-none"
         style={{
           fontSize: `${settings.fontSize}px`,
           lineHeight: settings.lineHeight,
           fontFamily: settings.fontFamily
         }}
-      >
-        {processedDescription.split("\n").map((paragraph, index) => (
-          <p
-            key={index}
-            className="mb-4 last:mb-0"
-            style={{ fontSize: `${settings.fontSize}px`, lineHeight: settings.lineHeight }}
-          >
-            {paragraph}
-          </p>
-        ))}
-      </div>
+        // dangerouslySetInnerHTML is safe here: `html` was rebuilt from a
+        // whitelist by `buildReaderHtml` → `sanitizeArticleHtml` on the server.
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
 
       <footer className="mt-12 pt-6 border-t border-theme opacity-50">
         <div className="text-sm" style={{ fontFamily: settings.fontFamily }}>

@@ -182,6 +182,143 @@
   }
 }
 
+@layer components {
+  /* Article body rendered from sanitized HTML (ReaderContent). It deliberately
+     sets no font-size / line-height / font-family: those come from the reader
+     settings inline on the container and must win. Only element rhythm and
+     media sizing live here. */
+  .reader-body {
+    overflow-wrap: anywhere;
+  }
+
+  /* Baseline rhythm: every block element spaced from its predecessor. Element
+     rules below must not set `margin: 0` on a tag that needs that gap — a
+     tag-qualified selector out-specifies this one. */
+  .reader-body > * + * {
+    margin-top: 1em;
+  }
+
+  .reader-body h1,
+  .reader-body h2,
+  .reader-body h3,
+  .reader-body h4,
+  .reader-body h5,
+  .reader-body h6 {
+    font-weight: 700;
+    line-height: 1.3;
+    margin-top: 1.6em;
+    margin-bottom: 0.6em;
+  }
+
+  .reader-body h1 {
+    font-size: 1.6em;
+  }
+
+  .reader-body h2 {
+    font-size: 1.4em;
+  }
+
+  .reader-body h3 {
+    font-size: 1.2em;
+  }
+
+  .reader-body ul,
+  .reader-body ol {
+    padding-left: 1.6em;
+    margin: 1em 0;
+  }
+
+  .reader-body ul {
+    list-style: disc;
+  }
+
+  .reader-body ol {
+    list-style: decimal;
+  }
+
+  .reader-body li + li {
+    margin-top: 0.35em;
+  }
+
+  .reader-body blockquote {
+    margin: 1.2em 0;
+    padding-left: 1em;
+    border-left: 3px solid var(--theme-border);
+    color: var(--theme-text-secondary);
+  }
+
+  .reader-body pre {
+    margin: 1.2em 0;
+    padding: 0.9em 1em;
+    overflow-x: auto;
+    border: 1px solid var(--theme-border);
+    border-radius: 2px;
+    background: var(--theme-input);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    line-height: 1.5;
+  }
+
+  .reader-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+
+  .reader-body :not(pre) > code {
+    padding: 0.1em 0.35em;
+    border: 1px solid var(--theme-border-subtle);
+    border-radius: 2px;
+    background: var(--theme-input);
+  }
+
+  .reader-body img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1.2em auto;
+  }
+
+  .reader-body figure {
+    margin: 1.2em 0;
+  }
+
+  .reader-body figcaption {
+    margin-top: 0.5em;
+    font-size: 0.875em;
+    color: var(--theme-text-muted);
+    text-align: center;
+  }
+
+  .reader-body table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+  }
+
+  .reader-body th,
+  .reader-body td {
+    padding: 0.4em 0.6em;
+    border: 1px solid var(--theme-border);
+  }
+
+  .reader-body th {
+    font-weight: 700;
+    background: var(--theme-surface);
+  }
+
+  .reader-body a {
+    color: var(--theme-accent);
+    text-decoration: underline;
+  }
+
+  .reader-body hr {
+    margin: 1.6em 0;
+    border: 0;
+    border-top: 1px solid var(--theme-border);
+  }
+}
+
 @layer utilities {
   @keyframes slide-up {
     from {

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { buildReaderHtml } from "@/lib/reader-html";
 
 export async function GET(
   request: NextRequest,
@@ -45,6 +46,11 @@ export async function GET(
     return NextResponse.json({
       item: {
         ...itemWithoutRatings,
+        // Sanitization happens here, on the server: the reader is a client
+        // component and must not carry an HTML parser in its bundle. The
+        // stored `content` is normally already clean (the queue sanitizes on
+        // write); passing it through again covers rows written before R7.
+        contentHtml: buildReaderHtml(item),
         rating: ratings[0]?.value ?? null,
       },
     });

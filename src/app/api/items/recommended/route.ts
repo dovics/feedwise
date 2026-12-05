@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getSyncConfig } from "@/lib/sync/config";
+import { buildTeaserHtml } from "@/lib/reader-html";
 
 const MS_PER_DAY = 86_400_000;
 /** Recommended items must have been published within this window. */
@@ -75,6 +76,8 @@ export async function GET(req: NextRequest) {
           ? {}
           : { priorityScore: { gte: config.recommendMinScore } }),
       },
+      // Same as the main list: the fetched body is only needed by the reader.
+      omit: { content: true },
       include: {
         feed: true,
         ratings: {
@@ -91,10 +94,12 @@ export async function GET(req: NextRequest) {
     const hasMore = items.length > limit;
     const pageItems = hasMore ? items.slice(0, limit) : items;
 
-    // Flatten the user's rating into `rating` and drop the raw relation array.
+    // Flatten the user's rating into `rating`, drop the raw relation array and
+    // attach the pre-sanitized teaser the reader paints from its list cache.
     const itemsWithRating = pageItems.map(({ ratings, ...item }) => ({
       ...item,
       rating: ratings[0]?.value ?? null,
+      teaserHtml: buildTeaserHtml(item),
     }));
 
     logger.logApiRequestSuccess(

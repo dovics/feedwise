@@ -15,6 +15,10 @@ interface Item {
   title: string;
   link: string;
   description: string;
+  /** Sanitized reader HTML, prepared by GET /api/items/[id]. */
+  contentHtml?: string | null;
+  /** Sanitized teaser, prepared by the list endpoints for the cached paint. */
+  teaserHtml?: string | null;
   pubDate: string;
   rating?: 1 | -1 | null;
   feed: {
@@ -45,23 +49,37 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
 
   useEffect(() => {
     const fetchItem = async () => {
-      try {
-        // 首先尝试从 sessionStorage 获取（从首页传入的数据）
-        const cachedItem = sessionStorage.getItem(`feedwise_item_${id}`);
+      // Paint the list's cached copy first so the reader opens instantly. That
+      // copy comes from a list endpoint which omits `content`, so the detail
+      // request below is still needed to fill in the fetched article body.
+      const cachedItem = sessionStorage.getItem(`feedwise_item_${id}`);
+      let paintedFromCache = false;
 
-        if (cachedItem) {
-          const parsedItem = JSON.parse(cachedItem);
-          setItem(parsedItem);
+      if (cachedItem) {
+        try {
+          const parsed = JSON.parse(cachedItem) as Item;
+          // The list cache carries a server-sanitized teaser, not the full
+          // body; use it for the fast paint and let the detail request below
+          // replace it with the complete article.
+          setItem({ ...parsed, contentHtml: parsed.teaserHtml ?? "" });
           setLoading(false);
-          // 清除缓存，避免旧数据残留
-          sessionStorage.removeItem(`feedwise_item_${id}`);
-          return;
+          paintedFromCache = true;
+        } catch {
+          // Corrupt cache entry: fall through to the network path.
         }
+        // 清除缓存，避免旧数据残留
+        sessionStorage.removeItem(`feedwise_item_${id}`);
+      }
 
-        // 如果没有缓存数据，则调用 API 获取
+      try {
         const res = await fetch(`/api/items/${id}`);
 
         if (!res.ok) {
+          if (paintedFromCache) {
+            // The cached teaser is already on screen; a failed refresh should
+            // not replace it with an error page.
+            return;
+          }
           if (res.status === 404) {
             setError(t('reader.errorNotFound') || "Article not found");
           } else {
@@ -74,7 +92,9 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
         setItem(data.item);
       } catch (error) {
         console.error("Failed to fetch item:", error);
-        setError(t('reader.errorLoading') || "Failed to load article");
+        if (!paintedFromCache) {
+          setError(t('reader.errorLoading') || "Failed to load article");
+        }
       } finally {
         setLoading(false);
       }
@@ -226,7 +246,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
       >
         <ReaderContent
           title={item.title}
-          description={item.description}
+          html={item.contentHtml ?? ""}
           link={item.link}
           feedTitle={item.feed.title}
           pubDate={item.pubDate}

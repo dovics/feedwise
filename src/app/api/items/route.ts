@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getSyncConfig } from "@/lib/sync/config";
 import { buildItemPageQuery, type TitleFilter } from "@/lib/items/page-query";
+import { buildTeaserHtml } from "@/lib/reader-html";
 import {
   isInvalidRegularExpressionError,
   isPostgresPatternSupported,
@@ -162,6 +163,9 @@ export async function GET(req: NextRequest) {
       ? []
       : await prisma.item.findMany({
         where: { id: { in: ids } },
+        // The list only needs the teaser; the fetched body is an order of
+        // magnitude larger and is loaded by the reader route alone.
+        omit: { content: true },
         include: {
           feed: true,
           ratings: {
@@ -174,14 +178,19 @@ export async function GET(req: NextRequest) {
     // `findMany` returns rows in no particular order; restore the page order.
     const rowsById = new Map(rows.map(item => [item.id, item]));
 
-    // Flatten the user's rating into `rating` and drop the raw relation array.
+    // Flatten the user's rating into `rating`, drop the raw relation array and
+    // attach the pre-sanitized teaser the reader paints from its list cache.
     const items = ids.flatMap(id => {
       const item = rowsById.get(id);
       if (!item) {
         return [];
       }
       const { ratings, ...rest } = item;
-      return [{ ...rest, rating: ratings[0]?.value ?? null }];
+      return [{
+        ...rest,
+        rating: ratings[0]?.value ?? null,
+        teaserHtml: buildTeaserHtml(rest),
+      }];
     });
 
     logger.logApiRequestSuccess('GET', '/api/items', userId, Date.now() - startTime, { itemCount: items.length, hasMore });
