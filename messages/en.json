@@ -71,7 +71,8 @@
       "unknownError": "Unknown error",
       "failures": "Failed {count} times in a row",
       "lastError": "Last error: {error}",
-      "nextRetry": "Next retry: {time}"
+      "nextRetry": "Next retry: {time}",
+      "bookmarks": "Saved"
     },
     "tags": {
       "title": "Filter by Tags",
@@ -90,7 +91,12 @@
       "publishedAt": "Published on",
       "rateUp": "Like",
       "rateDown": "Dislike",
-      "ratingError": "Failed to rate item"
+      "ratingError": "Failed to rate item",
+      "bookmark": "Save for later",
+      "bookmarkRemove": "Remove bookmark",
+      "bookmarked": "Saved",
+      "bookmarkError": "Failed to update bookmark",
+      "bookmarkedTitle": "Saved"
     },
     "filter": {
       "all": "All",

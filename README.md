@@ -39,6 +39,7 @@
 
 ### Advanced Features
 
+- Bookmarks ("save for later"), separate from the 👍/👎 rating signal
 - Scheduled auto-refresh with configurable intervals
 - OPML import/export for easy migration
 - Platform-wide configuration management
@@ -47,7 +48,6 @@
 ## 🚀 Planned Features
 
 - [ ] Read/unread status tracking
-- [ ] Bookmark and save favorites
 - [ ] Full-text search
 
 ## 🐳 Background Worker & Deployment

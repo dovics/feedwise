@@ -146,6 +146,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed item cap", () => {
     expect(await prisma.item.count({ where: { feedId } })).toBe(3);
   });
 
+  it("keeps a bookmarked item even when it is the oldest row over the cap", async () => {
+    const config: SyncConfig = { ...DEFAULT_SYNC_CONFIG, maxItemsPerFeed: 2 };
+    await seedBacklog(feedId, 3);
+    // The oldest row is saved for later; the cap would otherwise evict it.
+    await prisma.item.updateMany({
+      where: { feedId, title: "Backlog 0" },
+      data: { bookmarked: true, bookmarkedAt: new Date() },
+    });
+    stubFetch(async () => rssResponse(feedWithOneNewItem()));
+
+    await syncFeed(feedId, { now: new Date("2026-01-13T00:00:00Z"), config });
+
+    const titles = (
+      await prisma.item.findMany({ where: { feedId }, orderBy: { pubDate: "asc" } })
+    ).map((item) => item.title);
+    // The cap counts only the two non-bookmarked survivors; the oldest of
+    // those (Backlog 1) is evicted, while the bookmarked Backlog 0 stays even
+    // though it is the oldest row overall.
+    expect(titles).toEqual(["Backlog 0", "Backlog 2", "Brand new"]);
+  });
+
   it("prunes an over-cap feed down to the cap even while inserting", async () => {
     const config: SyncConfig = { ...DEFAULT_SYNC_CONFIG, maxItemsPerFeed: 2 };
     await seedBacklog(feedId, 4);

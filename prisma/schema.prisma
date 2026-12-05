@@ -128,6 +128,11 @@ model Item {
   contentFetchedAt  DateTime?       @map("content_fetched_at")
   priorityScore     Float           @default(0) @map("priority_score")
   scoreUpdatedAt    DateTime?       @map("score_updated_at")
+  /// "Save for later" flag. Deliberately independent of `ItemRating`: a
+  /// bookmark is a to-do, not a taste signal, so it never feeds the
+  /// preference vector or the priority score.
+  bookmarked        Boolean         @default(false) @map("bookmarked")
+  bookmarkedAt      DateTime?       @map("bookmarked_at")
   ratings           ItemRating[]
   events            ItemEvent[]
   createdAt         DateTime        @default(now()) @map("created_at")
@@ -145,6 +150,7 @@ model Item {
   @@index([contentStatus])
   @@index([feedId, priorityScore])
   @@index([read, priorityScore])
+  @@index([bookmarked, bookmarkedAt])
   @@map("item")
 }
 

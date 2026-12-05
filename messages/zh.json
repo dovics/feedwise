@@ -71,7 +71,8 @@
       "unknownError": "未知错误",
       "failures": "已连续失败 {count} 次",
       "lastError": "最近错误：{error}",
-      "nextRetry": "下次重试：{time}"
+      "nextRetry": "下次重试：{time}",
+      "bookmarks": "收藏"
     },
     "tags": {
       "title": "标签过滤",
@@ -90,7 +91,12 @@
       "publishedAt": "发布于",
       "rateUp": "喜欢",
       "rateDown": "不喜欢",
-      "ratingError": "评分失败"
+      "ratingError": "评分失败",
+      "bookmark": "收藏",
+      "bookmarkRemove": "取消收藏",
+      "bookmarked": "已收藏",
+      "bookmarkError": "收藏操作失败",
+      "bookmarkedTitle": "收藏"
     },
     "filter": {
       "all": "全部",

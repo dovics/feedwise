@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { ReaderContent } from "@/components/ReaderContent";
 import { ReaderSettings } from "@/components/ReaderSettings";
 import { RatingButtons } from "@/components/RatingButtons";
+import { BookmarkButton } from "@/components/BookmarkButton";
 import { useThemeSettings } from "@/components/ThemeProvider";
 import { reportItemEvent } from "@/lib/client/item-events";
 
@@ -21,6 +22,8 @@ interface Item {
   teaserHtml?: string | null;
   pubDate: string;
   rating?: 1 | -1 | null;
+  bookmarked?: boolean;
+  bookmarkedAt?: string | null;
   feed: {
     title: string;
   };
@@ -152,6 +155,28 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
     }
   }, [item]);
 
+  const handleBookmark = useCallback(async (bookmarked: boolean) => {
+    if (!item) return;
+
+    const previous = item.bookmarked ?? false;
+    setItem(prev => (prev ? { ...prev, bookmarked } : prev));
+
+    try {
+      const res = await fetch(`/api/items/${item.id}/bookmark`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookmarked }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`Bookmark request failed: ${res.status}`);
+      }
+    } catch (error) {
+      console.error("Failed to update item bookmark:", error);
+      setItem(prev => (prev ? { ...prev, bookmarked: previous } : prev));
+    }
+  }, [item]);
+
   if (status === "loading" || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-theme-background">
@@ -213,6 +238,7 @@ export default function ReaderPage({ params }: { params: Promise<{ id: string }>
             <span className="text-theme-primary font-medium">{tNav('title')}</span>
           </div>
           <div className="flex items-center gap-4">
+            <BookmarkButton bookmarked={item.bookmarked} onToggle={handleBookmark} />
             <RatingButtons rating={item.rating ?? null} onRate={handleRate} />
             <button
               onClick={() => setSettingsOpen(true)}

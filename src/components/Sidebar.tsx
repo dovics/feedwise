@@ -14,6 +14,12 @@ interface SidebarProps {
   onFeedSelect: (feedId: string | null) => void;
   onTagSelect: (tag: string | null) => void;
   onItemsNeedRefresh: () => void;
+  /** Opens the saved-for-later list. */
+  onBookmarksSelect?: () => void;
+  /** Whether the list currently shows only bookmarked items. */
+  bookmarksSelected?: boolean;
+  /** Whether no feed or tag is selected (the "all feeds" view is active). */
+  allFeedsSelected?: boolean;
   currentFilter?: ReadStatusFilter;
 }
 
@@ -21,6 +27,9 @@ export function Sidebar({
   onFeedSelect,
   onTagSelect,
   onItemsNeedRefresh,
+  onBookmarksSelect,
+  bookmarksSelected = false,
+  allFeedsSelected = true,
   currentFilter = "unread",
 }: SidebarProps) {
   const tHome = useTranslations('home');
@@ -127,6 +136,14 @@ export function Sidebar({
     setSelectedTag(null);
     onFeedSelect(null);
   }, [onFeedSelect]);
+
+  // Saved-for-later entry: the same list, filtered to bookmarked items. It
+  // clears the feed/tag selection because those are different views.
+  const handleBookmarksClick = useCallback(() => {
+    setSelectedFeedId(null);
+    setSelectedTag(null);
+    onBookmarksSelect?.();
+  }, [onBookmarksSelect]);
 
   // Tag click handler
   const handleTagClick = useCallback((tag: string | null) => {
@@ -236,6 +253,21 @@ export function Sidebar({
         onTagClick={handleTagClick}
       />
 
+      {onBookmarksSelect && (
+        <button
+          onClick={handleBookmarksClick}
+          aria-pressed={bookmarksSelected}
+          className={`w-full text-left px-3 py-2 mb-2 rounded-md transition-colors focus-ring ${
+            bookmarksSelected
+              ? "bg-[var(--theme-selection)] text-accent font-medium"
+              : "bg-theme-surface border border-theme hover:bg-theme-surface/50 text-theme-primary"
+          }`}
+        >
+          <span aria-hidden="true" className="mr-1.5">★</span>
+          {tHome('feeds.bookmarks')}
+        </button>
+      )}
+
       <div className="bg-theme-surface rounded-lg shadow-theme border border-theme p-3">
         <div className="flex items-center justify-between">
           <button
@@ -303,11 +335,11 @@ export function Sidebar({
             <button
               onClick={handleAllFeedsClick}
               className={`w-full text-left px-3 py-2 rounded-md transition-colors focus-ring ${
-                !selectedFeedId
+                allFeedsSelected
                   ? "bg-[var(--theme-selection)] text-accent font-medium"
                   : "hover:bg-theme-surface text-theme-primary"
               }`}
-              aria-pressed={!selectedFeedId}
+              aria-pressed={allFeedsSelected}
             >
               {tHome('feeds.allFeeds')}
             </button>

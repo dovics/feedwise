@@ -23,6 +23,8 @@ export interface ItemPageQuery {
   titleFilters: TitleFilter[];
   /** Whether title filters are active at all; empty lists would produce `IN ()`. */
   readStatus: boolean | null;
+  /** Restrict the page to bookmarked (or non-bookmarked) rows. */
+  bookmarked: boolean | null;
   searchQuery: string | null;
   searchScope: "all" | "title" | "description" | null;
   usePriority: boolean;
@@ -97,6 +99,10 @@ export function buildItemPageQuery(query: ItemPageQuery): Prisma.Sql {
 
   if (query.readStatus !== null) {
     conditions.push(Prisma.sql`"item"."read" = ${query.readStatus}`);
+  }
+
+  if (query.bookmarked !== null) {
+    conditions.push(Prisma.sql`"item"."bookmarked" = ${query.bookmarked}`);
   }
 
   if (query.searchQuery) {

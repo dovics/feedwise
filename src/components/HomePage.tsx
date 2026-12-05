@@ -14,6 +14,7 @@ import { ItemList } from "@/components/ItemList";
 import { SearchBox } from "@/components/SearchBox";
 import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
+import { useBookmarkToggle } from "@/lib/client/bookmark";
 import { createSSEParser } from "@/lib/client/sse-parser";
 import {
   createStreamState,
@@ -48,6 +49,9 @@ export function HomePage() {
   const [sort, setSort] = useState<SortValue>("priority");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  // "收藏" view: the same list restricted to bookmarked items. It is a filter
+  // on the list, not a separate page, so ItemList is reused as-is.
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -72,7 +76,8 @@ export function HomePage() {
     scope?: SearchScope,
     pageNum: number = 1,
     append: boolean = false,
-    sortValue: SortValue = "priority"
+    sortValue: SortValue = "priority",
+    onlyBookmarked: boolean = false
   ) => {
     try {
       const params = new URLSearchParams();
@@ -83,6 +88,7 @@ export function HomePage() {
       }
       if (query) params.append("q", query);
       if (scope && scope !== "all") params.append("scope", scope);
+      if (onlyBookmarked) params.append("bookmarked", "true");
       params.append("sort", sortValue);
       params.append("page", pageNum.toString());
       params.append("limit", "20");
@@ -133,50 +139,66 @@ export function HomePage() {
 
     setLoadingMore(true);
     const nextPage = page + 1;
-    await fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, nextPage, true, sort);
+    await fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, nextPage, true, sort, bookmarkedOnly);
     setLoadingMore(false);
-  }, [loadingMore, hasMore, page, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, fetchItems]);
+  }, [loadingMore, hasMore, page, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, bookmarkedOnly, fetchItems]);
 
   // Handle selection changes from Sidebar
   const handleFeedSelect = useCallback((feedId: string | null) => {
     setSelectedFeedId(feedId);
     setSelectedTag(null);
+    setBookmarkedOnly(false);
     setItems([]);
     setPage(1);
-    fetchItems(feedId, null, readStatusFilter, searchQuery, searchScope, 1, false, sort);
+    fetchItems(feedId, null, readStatusFilter, searchQuery, searchScope, 1, false, sort, false);
     setSidebarOpen(false);
   }, [fetchItems, readStatusFilter, searchQuery, searchScope, sort]);
 
   const handleTagSelect = useCallback((tag: string | null) => {
     setSelectedFeedId(null);
     setSelectedTag(tag);
+    setBookmarkedOnly(false);
     setItems([]);
     setPage(1);
-    fetchItems(null, tag, readStatusFilter, searchQuery, searchScope, 1, false, sort);
+    fetchItems(null, tag, readStatusFilter, searchQuery, searchScope, 1, false, sort, false);
     setSidebarOpen(false);
   }, [fetchItems, readStatusFilter, searchQuery, searchScope, sort]);
+
+  // The saved view resets the read filter: a saved item is still saved after
+  // being read, and the default "unread" tab would silently hide most of the
+  // list. Search and sort still apply.
+  const handleBookmarksSelect = useCallback(() => {
+    setSelectedFeedId(null);
+    setSelectedTag(null);
+    setBookmarkedOnly(true);
+    setReadStatusFilter("all");
+    setItems([]);
+    setPage(1);
+    fetchItems(null, null, "all", searchQuery, searchScope, 1, false, sort, true);
+    setSidebarOpen(false);
+  }, [fetchItems, searchQuery, searchScope, sort]);
 
   const handleReadStatusFilterChange = useCallback((filter: ReadStatusFilter) => {
     setReadStatusFilter(filter);
     setItems([]);
     setPage(1);
-    fetchItems(selectedFeedId, selectedTag, filter, searchQuery, searchScope, 1, false, sort);
-  }, [fetchItems, selectedFeedId, selectedTag, searchQuery, searchScope, sort]);
+    fetchItems(selectedFeedId, selectedTag, filter, searchQuery, searchScope, 1, false, sort, bookmarkedOnly);
+  }, [fetchItems, selectedFeedId, selectedTag, searchQuery, searchScope, sort, bookmarkedOnly]);
 
   const handleSortChange = useCallback((nextSort: SortValue) => {
     setSort(nextSort);
     setItems([]);
     setPage(1);
-    fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, nextSort);
-  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope]);
+    fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, nextSort, bookmarkedOnly);
+  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, bookmarkedOnly]);
 
   const handleSearch = useCallback((query: string, scope: SearchScope) => {
     setSearchQuery(query);
     setSearchScope(scope);
     setItems([]);
     setPage(1);
-    fetchItems(selectedFeedId, selectedTag, readStatusFilter, query, scope, 1, false, sort);
-  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, sort]);
+    fetchItems(selectedFeedId, selectedTag, readStatusFilter, query, scope, 1, false, sort, bookmarkedOnly);
+  }, [fetchItems, selectedFeedId, selectedTag, readStatusFilter, sort, bookmarkedOnly]);
 
   // Background refresh: poll every 60s and on focus/visibility returns. Only
   // runs while the tab is visible, and only when the user is still on page 1:
@@ -189,7 +211,7 @@ export function HomePage() {
     const refreshFirstPage = () => {
       if (document.visibilityState !== "visible") return;
       if (!shouldPollFirstPage(page)) return;
-      fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort);
+      fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort, bookmarkedOnly);
     };
 
     const intervalId = setInterval(refreshFirstPage, 60_000);
@@ -207,7 +229,7 @@ export function HomePage() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleVisibilityChange);
     };
-  }, [status, fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, page]);
+  }, [status, fetchItems, selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, sort, bookmarkedOnly, page]);
 
   const handleItemClick = useCallback((itemId: string) => {
     // Clean up old item cache (keep last 10)
@@ -226,6 +248,7 @@ export function HomePage() {
       feedId: selectedFeedId,
       tag: selectedTag,
       readStatus: readStatusFilter,
+      bookmarkedOnly,
       scrollPosition: window.scrollY,
       items: items,
     };
@@ -236,7 +259,7 @@ export function HomePage() {
     if (item) {
       sessionStorage.setItem(`feedwise_item_${itemId}`, JSON.stringify(item));
     }
-  }, [selectedFeedId, selectedTag, readStatusFilter, items]);
+  }, [selectedFeedId, selectedTag, readStatusFilter, bookmarkedOnly, items]);
 
   const handleRateItem = useCallback(async (
     itemId: string,
@@ -278,6 +301,21 @@ export function HomePage() {
       setTimeout(() => setMarkReadError(null), 3000);
     }
   }, [items, tHome]);
+
+  const bookmarkError = useCallback(() => {
+    setMarkReadError(tHome('items.bookmarkError') || "Failed to update bookmark");
+    setTimeout(() => setMarkReadError(null), 3000);
+  }, [tHome]);
+  const toggleBookmark = useBookmarkToggle(items, setItems, bookmarkError);
+
+  const handleBookmarkItem = useCallback(async (itemId: string, bookmarked: boolean) => {
+    const ok = await toggleBookmark(itemId, bookmarked);
+    // In the saved view an un-saved row no longer belongs to the list. Removing
+    // it only after the server confirmed keeps the rollback path intact.
+    if (ok && bookmarkedOnly && !bookmarked) {
+      setItems(prev => prev.filter(item => item.id !== itemId));
+    }
+  }, [toggleBookmark, bookmarkedOnly]);
 
   const generateSummary = useCallback(async (force: boolean = false) => {
     setSummaryLoading(true);
@@ -430,6 +468,7 @@ export function HomePage() {
           setSelectedFeedId(saved.feedId);
           setSelectedTag(saved.tag);
           setReadStatusFilter(saved.readStatus);
+          setBookmarkedOnly(Boolean(saved.bookmarkedOnly));
           setItems(saved.items || []);
           setPage(1);
           setHasMore(true);
@@ -462,7 +501,9 @@ export function HomePage() {
 
   const itemsTitle = selectedFeedId
     ? "Feed"
-    : tHome('items.title');
+    : bookmarkedOnly
+      ? tHome('items.bookmarkedTitle')
+      : tHome('items.title');
 
   return (
     <div className="min-h-screen flex flex-col bg-theme-background">
@@ -537,7 +578,10 @@ export function HomePage() {
               <Sidebar
                 onFeedSelect={handleFeedSelect}
                 onTagSelect={handleTagSelect}
-                onItemsNeedRefresh={() => fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort)}
+                onBookmarksSelect={handleBookmarksSelect}
+                bookmarksSelected={bookmarkedOnly}
+                allFeedsSelected={!bookmarkedOnly && !selectedFeedId && !selectedTag}
+                onItemsNeedRefresh={() => fetchItems(selectedFeedId, selectedTag, readStatusFilter, searchQuery, searchScope, 1, false, sort, bookmarkedOnly)}
               />
             </div>
           </div>
@@ -667,6 +711,7 @@ export function HomePage() {
                 feeds={[]}
                 onItemClick={handleItemClick}
                 onRateItem={handleRateItem}
+                onBookmarkItem={handleBookmarkItem}
                 onMarkAsRead={async (itemId, source) => {
                   try {
                     setMarkReadError(null);

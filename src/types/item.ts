@@ -9,6 +9,10 @@ export interface Item {
   teaserHtml?: string | null;
   pubDate: string;
   read: boolean;
+  /** Saved for later; independent of `rating`. */
+  bookmarked?: boolean;
+  /** When the item was saved; null when not bookmarked. */
+  bookmarkedAt?: string | null;
   priorityScore?: number;
   rating?: 1 | -1 | null;
   feed: {

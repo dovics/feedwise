@@ -77,16 +77,23 @@ function errorMessage(error: unknown): string {
  * two are coalesced in SQL so undated items sort by insertion time instead of
  * being lumped at one end.
  *
+ * Bookmarked items are exempt: they are never evicted and do not consume the
+ * cap, so a saved article cannot be dropped by a routine sync.
+ *
  * Cache rows (embeddings / scores) that only the evicted items referenced are
  * deleted immediately; `cleanupOrphanCaches` would eventually collect them, but
  * waiting up to 30 days for rows that can never be hit again is wasteful.
  * Returns the number of deleted items.
  */
 async function trimFeedToCap(feedId: string, cap: number): Promise<number> {
+  // Bookmarked ("save for later") items are pinned: they neither count towards
+  // the cap nor get evicted, otherwise the cap would silently delete something
+  // the user explicitly asked to keep. This mirrors the retention cleanup.
   const survivors = await prisma.$queryRaw<{ id: string }[]>`
     SELECT "id"
     FROM "item"
     WHERE "feed_id" = ${feedId}
+      AND "bookmarked" = false
     ORDER BY COALESCE("pub_date", "created_at") DESC, "id" DESC
     LIMIT ${cap}
   `;
@@ -94,6 +101,7 @@ async function trimFeedToCap(feedId: string, cap: number): Promise<number> {
   const evicted = await prisma.item.findMany({
     where: {
       feedId,
+      bookmarked: false,
       ...(survivors.length > 0 ? { id: { notIn: survivors.map((row) => row.id) } } : {}),
     },
     select: { id: true, contentHash: true },

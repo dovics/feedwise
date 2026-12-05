@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
     const feedId = searchParams.get("feedId");
     const tag = searchParams.get("tag");
     const readStatus = searchParams.get("read");
+    const bookmarkedParam = searchParams.get("bookmarked");
     const searchQuery = searchParams.get("q");
     const searchScope = searchParams.get("scope") as "all" | "title" | "description" | null;
     const sort = searchParams.get("sort");
@@ -132,6 +133,7 @@ export async function GET(req: NextRequest) {
         feedIds,
         titleFilters: filters,
         readStatus: readStatus === null ? null : readStatus === "true",
+        bookmarked: bookmarkedParam === null ? null : bookmarkedParam === "true",
         searchQuery,
         searchScope,
         usePriority,

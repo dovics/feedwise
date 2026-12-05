@@ -65,6 +65,7 @@ function page(overrides: Partial<ItemPageQuery> = {}): ItemPageQuery {
     feedIds: ["f1"],
     titleFilters: [],
     readStatus: null,
+    bookmarked: null,
     searchQuery: null,
     searchScope: null,
     usePriority: true,
@@ -113,6 +114,17 @@ describe("buildItemPageQuery", () => {
     const { sql, values } = render(buildItemPageQuery(page({ readStatus: false })));
     expect(sql).toContain('"item"."read" = ?');
     expect(values).toContain(false);
+  });
+
+  it("filters by bookmark state only when asked", () => {
+    expect(render(buildItemPageQuery(page())).sql).not.toContain('"bookmarked"');
+    const { sql, values } = render(buildItemPageQuery(page({ bookmarked: true })));
+    expect(sql).toContain('"item"."bookmarked" = ?');
+    expect(values).toContain(true);
+    // The bookmark view shares the regular ordering; saving must not reorder.
+    expect(sql).toContain(
+      'ORDER BY "item"."priority_score" DESC, "item"."pub_date" DESC, "item"."id" DESC',
+    );
   });
 
   it("uses ILIKE for title / description scope like Prisma's insensitive contains", () => {

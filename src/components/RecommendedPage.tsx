@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { UserMenu } from "@/components/UserMenu";
 import { Sidebar } from "@/components/Sidebar";
 import { ItemList } from "@/components/ItemList";
+import { useBookmarkToggle } from "@/lib/client/bookmark";
 import { Item } from "@/types/item";
 
 interface RecommendedResponse {
@@ -136,6 +137,10 @@ export function RecommendedPage() {
       setError(tHome("items.networkError"));
     }
   }, [items, tHome]);
+
+  const handleBookmarkItem = useBookmarkToggle(items, setItems, () =>
+    setError(tHome("items.bookmarkError")),
+  );
 
   if (status === "loading" || (status === "authenticated" && loading)) {
     return (
@@ -266,6 +271,7 @@ export function RecommendedPage() {
                 onItemClick={handleItemClick}
                 onMarkAsRead={handleMarkAsRead}
                 onRateItem={handleRateItem}
+                onBookmarkItem={handleBookmarkItem}
                 hasMore={hasMore}
               />
             </div>

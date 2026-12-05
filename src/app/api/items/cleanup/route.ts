@@ -43,7 +43,10 @@ export async function POST(req: NextRequest) {
       },
       createdAt: {
         lt: cutoffDate
-      }
+      },
+      // Saved-for-later items are an explicit keep: retention must never delete
+      // something the user asked to revisit.
+      bookmarked: false
     };
 
     // Only clean up read items if setting is enabled
@@ -135,7 +138,10 @@ export async function GET(req: NextRequest) {
       },
       createdAt: {
         lt: cutoffDate
-      }
+      },
+      // Saved-for-later items are an explicit keep: retention must never delete
+      // something the user asked to revisit.
+      bookmarked: false
     };
 
     // Only count read items if setting is enabled

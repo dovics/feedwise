@@ -3,6 +3,7 @@
 import { Item } from "@/types/item";
 import { useTranslations } from "next-intl";
 import { RatingButtons } from "@/components/RatingButtons";
+import { BookmarkButton } from "@/components/BookmarkButton";
 import { reportItemEvent } from "@/lib/client/item-events";
 
 interface ItemListProps {
@@ -12,6 +13,7 @@ interface ItemListProps {
   onItemClick: (itemId: string) => void;
   onMarkAsRead: (itemId: string, source: "open" | "dismiss") => void;
   onRateItem?: (itemId: string, value: 1 | -1 | null) => void;
+  onBookmarkItem?: (itemId: string, bookmarked: boolean) => void;
   loadingMore?: boolean;
   hasMore?: boolean;
 }
@@ -23,6 +25,7 @@ export function ItemList({
   onItemClick,
   onMarkAsRead,
   onRateItem,
+  onBookmarkItem,
   loadingMore = false,
   hasMore = true,
 }: ItemListProps) {
@@ -106,6 +109,13 @@ export function ItemList({
                   </svg>
                   原文
                 </a>
+                {onBookmarkItem && (
+                  <BookmarkButton
+                    bookmarked={item.bookmarked}
+                    onToggle={(bookmarked) => onBookmarkItem(item.id, bookmarked)}
+                    size="sm"
+                  />
+                )}
                 {onRateItem && (
                   <RatingButtons
                     rating={item.rating}
@@ -136,6 +146,16 @@ export function ItemList({
               {item.read && (
                 <span className="ml-2 text-xs text-theme-muted" aria-label="Already read">
                   {tHome('items.read')}
+                </span>
+              )}
+              {item.bookmarked && (
+                <span
+                  data-bookmark-marker
+                  className="ml-2 text-xs text-accent"
+                  aria-label={tHome('items.bookmarked')}
+                  title={tHome('items.bookmarked')}
+                >
+                  ★
                 </span>
               )}
             </div>
