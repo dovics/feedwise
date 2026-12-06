@@ -17,7 +17,11 @@ import { shouldPollFirstPage } from "@/lib/client/polling";
 import { EDGE_WIDTH, resolveSwipe } from "@/lib/client/swipe";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
 import { createSSEParser } from "@/lib/client/sse-parser";
-import { saveListContext } from "@/lib/client/list-context";
+import {
+  DEFAULT_LIST_CONTEXT,
+  loadListContext,
+  saveListContext,
+} from "@/lib/client/list-context";
 import {
   createStreamState,
   finalizeStream,
@@ -29,6 +33,54 @@ import type { SummaryRecord } from "@/types/summary";
 
 type ReadStatusFilter = "all" | "read" | "unread";
 type SearchScope = "all" | "title" | "description";
+
+/**
+ * The list as it looked just before the user opened an article.
+ *
+ * Entering the reader is a full document navigation (the rows are plain
+ * anchors), so the home page remounts on the way back and would otherwise
+ * start from an empty list. This snapshot lets it paint the previous rows
+ * immediately; the filter state lives in `saveListContext` and is re-queried
+ * by the home page on mount, so the snapshot never has to carry it too.
+ */
+const HOME_STATE_KEY = "feedwise_home_state";
+
+interface HomeSnapshot {
+  scrollPosition: number;
+  items: Item[];
+}
+
+/**
+ * Tolerates a missing key and any corrupt value: the snapshot only feeds the
+ * first paint, so a bad one must fall back to an empty list, never throw.
+ */
+function readHomeSnapshot(): HomeSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(HOME_STATE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<HomeSnapshot>;
+    return {
+      scrollPosition:
+        typeof parsed.scrollPosition === "number" ? parsed.scrollPosition : 0,
+      items: Array.isArray(parsed.items) ? parsed.items : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** One-shot: the snapshot is only good for the navigation that just ended. */
+function takeHomeSnapshot(): HomeSnapshot | null {
+  const snapshot = readHomeSnapshot();
+  try {
+    sessionStorage.removeItem(HOME_STATE_KEY);
+  } catch {
+    // Storage gone mid-session; the refetch below still corrects the list.
+  }
+  return snapshot;
+}
 
 export function HomePage() {
   const { data: session, status } = useSession();
@@ -315,16 +367,14 @@ export function HomePage() {
       });
     }
 
-    // Save current state
-    const stateToSave = {
-      feedId: selectedFeedId,
-      tag: selectedTag,
-      readStatus: readStatusFilter,
-      bookmarkedOnly,
+    // Save current state. Only the rows and the scroll offset: the filters
+    // live in the list context saved below, and the home page re-queries the
+    // server on the way back, so this is a first-paint snapshot, not truth.
+    const stateToSave: HomeSnapshot = {
       scrollPosition: window.scrollY,
-      items: items,
+      items,
     };
-    sessionStorage.setItem('feedwise_home_state', JSON.stringify(stateToSave));
+    sessionStorage.setItem(HOME_STATE_KEY, JSON.stringify(stateToSave));
 
     // Cache item data for reader page
     const item = items.find(i => i.id === itemId);
@@ -546,30 +596,49 @@ export function HomePage() {
           setSummaryChecked(true);
         });
 
-      // Restore saved state if available
-      const savedState = sessionStorage.getItem('feedwise_home_state');
-      if (savedState) {
-        try {
-          const saved = JSON.parse(savedState);
-          setSelectedFeedId(saved.feedId);
-          setSelectedTag(saved.tag);
-          setReadStatusFilter(saved.readStatus);
-          setBookmarkedOnly(Boolean(saved.bookmarkedOnly));
-          setItems(saved.items || []);
-          setPage(1);
-          setHasMore(true);
-          sessionStorage.removeItem('feedflow_home_state');
+      // Restore the list as the user left it. The rows are painted from the
+      // snapshot first (instant, and it survives a failed request below), but
+      // the filters come from the shared list context and page 1 is always
+      // re-queried: the article just read has `read: true` on the server, and
+      // the snapshot still has the pre-read copy from click time.
+      const snapshot = takeHomeSnapshot();
+      const storedContext = loadListContext();
+      // A snapshot only exists after a list→reader→back round trip, so it is
+      // also the signal that this mount is a restore. Without one, open on the
+      // defaults rather than whatever a previous reader visit left behind.
+      const context =
+        snapshot && storedContext?.source === "items"
+          ? storedContext
+          : DEFAULT_LIST_CONTEXT;
 
-          setTimeout(() => {
-            window.scrollTo(0, saved.scrollPosition || 0);
-          }, 100);
-        } catch (error) {
-          console.error('Failed to restore state:', error);
-          fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false, "priority");
-        }
-      } else {
-        fetchItems(undefined, undefined, readStatusFilter, "", "all", 1, false, "priority");
+      setSelectedFeedId(context.feedId);
+      setSelectedTag(context.tag);
+      setReadStatusFilter(context.readStatus);
+      setBookmarkedOnly(context.bookmarkedOnly);
+      setSort(context.sort);
+      setSearchQuery(context.searchQuery);
+      setSearchScope(context.searchScope);
+
+      if (snapshot) {
+        setItems(snapshot.items);
+        setPage(1);
+        setHasMore(true);
+        setTimeout(() => {
+          window.scrollTo(0, snapshot.scrollPosition);
+        }, 100);
       }
+
+      fetchItems(
+        context.feedId,
+        context.tag,
+        context.readStatus,
+        context.searchQuery,
+        context.searchScope,
+        1,
+        false,
+        context.sort,
+        context.bookmarkedOnly
+      );
     }
   }, [status, router, fetchItems]);
 
@@ -776,6 +845,8 @@ export function HomePage() {
                 <div className="mb-3">
                   <SearchBox
                     onSearch={handleSearch}
+                    value={searchQuery}
+                    initialScope={searchScope}
                     placeholder={tHome('search.placeholder') || "搜索标题和摘要..."}
                   />
                 </div>
@@ -829,7 +900,11 @@ export function HomePage() {
                     const res = await fetch(`/api/items/${itemId}/read`, {
                       method: "PATCH",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ read: true, source })
+                      body: JSON.stringify({ read: true, source }),
+                      // The row is an anchor: clicking it starts a document
+                      // navigation right away. keepalive lets this request
+                      // outlive the unmount so the read still lands.
+                      keepalive: true,
                     });
 
                     if (!res.ok) {
