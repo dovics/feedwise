@@ -100,7 +100,10 @@
       "bookmarkError": "收藏操作失败",
       "bookmarkedTitle": "收藏",
       "unreadTotal": "{count} 篇未读",
-      "moreActions": "更多操作"
+      "moreActions": "更多操作",
+      "openOriginal": "打开原文",
+      "markAllRead": "全部已读",
+      "markingAllRead": "标记中…"
     },
     "filter": {
       "all": "全部",

@@ -100,7 +100,10 @@
       "bookmarkError": "Failed to update bookmark",
       "bookmarkedTitle": "Saved",
       "unreadTotal": "{count} unread",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "openOriginal": "Open original",
+      "markAllRead": "Mark all as read",
+      "markingAllRead": "Marking…"
     },
     "filter": {
       "all": "All",
