@@ -12,9 +12,9 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:all": "vitest run",
-    "docker-build": "docker build --build-arg DATABASE_URL=postgresql://feedwise:feedwise@localhost:5432/feedwise?schema=public -t dovics1/feedwise:$(git describe --tags --dirty --match='v*') .",
-    "docker-build-external": "docker build --build-arg DATABASE_URL=${DATABASE_URL:-postgresql://user:password@host:5432/feedwise?schema=public} -t dovics1/feedwise:$(git describe --tags --dirty --match='v*') .",
-    "docker-push": "docker push dovics1/feedwise:$(git describe --tags --dirty --match='v*')",
+    "docker-build": "docker build --build-arg DATABASE_URL=postgresql://feedwise:feedwise@localhost:5432/feedwise?schema=public -t ${IMAGE:-ghcr.io/dovics/feedwise}:$(git describe --tags --dirty --match='v*') .",
+    "docker-build-external": "docker build --build-arg DATABASE_URL=${DATABASE_URL:-postgresql://user:password@host:5432/feedwise?schema=public} -t ${IMAGE:-ghcr.io/dovics/feedwise}:$(git describe --tags --dirty --match='v*') .",
+    "docker-push": "docker push ${IMAGE:-ghcr.io/dovics/feedwise}:$(git describe --tags --dirty --match='v*')",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
     "docker:logs": "docker-compose logs -f"

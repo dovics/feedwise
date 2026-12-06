@@ -3,6 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # Publish an image reference to pull instead of building locally, e.g. on a
+    # server: `image: ghcr.io/dovics/feedwise:latest` + `docker compose pull`.
+    # Left out on purpose so the default flow keeps building from source.
+    # image: ghcr.io/dovics/feedwise:latest
     container_name: feedwise
     ports:
       # Only the web UI is published. The embedded PostgreSQL stays inside the

@@ -100,6 +100,43 @@ The standalone server listens on `$HOSTNAME`; compose pins `HOSTNAME=0.0.0.0`
 because Docker otherwise sets it to the container ID and the healthcheck's
 `127.0.0.1` probe is refused.
 
+### Published images
+
+Images live in GitHub Container Registry at `ghcr.io/dovics/feedwise`. Every
+push to `main` builds and publishes one via
+`.github/workflows/docker.yml`; the workflow can also be re-run by hand from
+the Actions tab (`workflow_dispatch`).
+
+| Tag | When |
+|---|---|
+| `latest` | Every push to `main` |
+| `sha-<short SHA>` | Every push to `main`, pinned to one commit |
+| `v*` | Only when a matching git tag is pushed |
+
+Pulling anonymously works only if the package's visibility is Public
+(GitHub → Packages → `feedwise` → Settings). While it is private, log in with a
+token that has `read:packages` first:
+
+```bash
+echo "$CR_PAT" | docker login ghcr.io -u <github-user> --password-stdin
+docker pull ghcr.io/dovics/feedwise:latest
+```
+
+On a server, `docker compose pull` + `docker compose up -d` picks up a new
+image if the compose file references `image: ghcr.io/dovics/feedwise:latest`
+(commented out there by default; the default flow still builds locally).
+
+To build and push from a workstation instead of CI, the same registry is used:
+
+```bash
+# needs a PAT with write:packages, logged in via `docker login ghcr.io`
+npm run docker-build     # tag: ghcr.io/dovics/feedwise:$(git describe --tags --dirty --match='v*')
+npm run docker-push
+```
+
+Override the repository name with `IMAGE=example.com/name npm run docker-build`
+when mirroring elsewhere.
+
 ### Full-article fetching
 
 The reader shows the full article body, not just the feed's teaser. The worker
