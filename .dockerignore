@@ -11,4 +11,10 @@ docker-compose.yml
 Dockerfile
 .dockerignore
 .claude
-
+.multica
+.tmp-*
+docs
+tests
+coverage
+*.md
+!README.md
