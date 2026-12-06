@@ -16,6 +16,7 @@ import { SortToggle, SortValue } from "@/components/SortToggle";
 import { shouldPollFirstPage } from "@/lib/client/polling";
 import { EDGE_WIDTH, resolveSwipe } from "@/lib/client/swipe";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
+import { useRateItem } from "@/lib/client/rate";
 import { createSSEParser } from "@/lib/client/sse-parser";
 import {
   DEFAULT_LIST_CONTEXT,
@@ -396,46 +397,76 @@ export function HomePage() {
     });
   }, [selectedFeedId, selectedTag, readStatusFilter, bookmarkedOnly, items, searchQuery, searchScope, sort]);
 
-  const handleRateItem = useCallback(async (
+  /**
+   * Marks one item read on the server and in the list. Returns whether the
+   * write landed, so callers that optimistically changed `read` (rating) can
+   * roll it back. `source` is omitted for a read that is a side effect of
+   * another action: only an explicit dismiss should record a DISMISS event.
+   */
+  const markItemAsRead = useCallback(async (
     itemId: string,
-    value: 1 | -1 | null
-  ) => {
-    const previousRating = items.find(item => item.id === itemId)?.rating ?? null;
-
-    // Optimistic update
-    setItems(prevItems =>
-      prevItems.map(item =>
-        item.id === itemId ? { ...item, rating: value } : item
-      )
-    );
-
+    source?: "open" | "dismiss"
+  ): Promise<boolean> => {
     try {
-      const res = await fetch(`/api/items/${itemId}/rating`, {
-        method: "PUT",
+      setMarkReadError(null);
+      const res = await fetch(`/api/items/${itemId}/read`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value }),
+        body: JSON.stringify(source ? { read: true, source } : { read: true }),
+        // The row is an anchor: clicking it starts a document navigation
+        // right away. keepalive lets this request outlive the unmount so the
+        // read still lands.
+        keepalive: true,
       });
 
       if (!res.ok) {
-        setItems(prevItems =>
-          prevItems.map(item =>
-            item.id === itemId ? { ...item, rating: previousRating } : item
-          )
-        );
-        setMarkReadError(tHome('items.ratingError') || "Failed to rate item");
-        setTimeout(() => setMarkReadError(null), 3000);
+        const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
+        const errorMessage = errorData.error || res.statusText;
+
+        if (res.status === 404) {
+          setItems(prevItems => prevItems.filter(item => item.id !== itemId));
+          setMarkReadError(tHome('items.errorNotFound') || "Article not found - removed from list");
+          setTimeout(() => setMarkReadError(null), 3000);
+        } else {
+          setMarkReadError(`${tHome('items.markAsReadError') || "Failed to mark as read"}: ${errorMessage}`);
+          setTimeout(() => setMarkReadError(null), 3000);
+        }
+        console.error("Failed to mark item as read:", errorMessage);
+        return false;
       }
-    } catch (error) {
-      console.error("Failed to rate item:", error);
+
       setItems(prevItems =>
         prevItems.map(item =>
-          item.id === itemId ? { ...item, rating: previousRating } : item
+          item.id === itemId ? { ...item, read: true } : item
         )
       );
+      signalUnreadRefresh();
+      return true;
+    } catch (error) {
+      console.error("Failed to mark item as read:", error);
       setMarkReadError(tHome('items.networkError') || "Network error. Please try again.");
       setTimeout(() => setMarkReadError(null), 3000);
+      return false;
     }
-  }, [items, tHome]);
+  }, [tHome, signalUnreadRefresh]);
+
+  /**
+   * Rating a still-unread item also reads it (see `useRateItem`). The read
+   * side effect goes through the same `markItemAsRead` path as an explicit
+   * dismiss, but without a source: only a dismiss records a DISMISS event.
+   */
+  const handleRateError = useCallback((reason: "rejected" | "network") => {
+    setMarkReadError(
+      reason === "rejected"
+        ? tHome('items.ratingError') || "Failed to rate item"
+        : tHome('items.networkError') || "Network error. Please try again."
+    );
+    setTimeout(() => setMarkReadError(null), 3000);
+  }, [tHome]);
+  const handleRateItem = useRateItem(items, setItems, {
+    markRead: markItemAsRead,
+    onRateError: handleRateError,
+  });
 
   const bookmarkError = useCallback(() => {
     setMarkReadError(tHome('items.bookmarkError') || "Failed to update bookmark");
@@ -451,6 +482,55 @@ export function HomePage() {
       setItems(prev => prev.filter(item => item.id !== itemId));
     }
   }, [toggleBookmark, bookmarkedOnly]);
+
+  // The header and the end-of-list button share one handler and one
+  // `markingAllRead` flag, so clicking either disables both and the two
+  // disappear together once the list has no unread row left.
+  const handleMarkAllRead = useCallback(() => {
+    if (markingAllRead) return;
+    setMarkingAllRead(true);
+    const body: { feedId?: string; tag?: string } = {};
+    if (selectedFeedId) body.feedId = selectedFeedId;
+    if (selectedTag) body.tag = selectedTag;
+
+    fetch("/api/items/mark-all-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(res => {
+        if (res.ok) {
+          setItems(prevItems =>
+            prevItems.map(item => {
+              if (selectedFeedId && item.feed.id !== selectedFeedId) {
+                return item;
+              }
+              if (selectedTag && !item.feed.tags?.includes(selectedTag)) {
+                return item;
+              }
+              return item.read ? item : { ...item, read: true };
+            })
+          );
+          // The sidebar owns the per-feed/tag totals.
+          signalUnreadRefresh();
+        } else {
+          return res.json();
+        }
+      })
+      .then(data => {
+        if (data && data.error) {
+          setMarkReadError(data.error || "批量标记已读失败");
+          setTimeout(() => setMarkReadError(null), 5000);
+        }
+      })
+      .catch(() => {
+        setMarkReadError("批量标记已读失败");
+        setTimeout(() => setMarkReadError(null), 5000);
+      })
+      .finally(() => {
+        setMarkingAllRead(false);
+      });
+  }, [markingAllRead, selectedFeedId, selectedTag, signalUnreadRefresh]);
 
   const generateSummary = useCallback(async (force: boolean = false) => {
     setSummaryLoading(true);
@@ -790,55 +870,14 @@ export function HomePage() {
                   </h2>
                   {items.some(item => !item.read) && (
                     <button
-                      onClick={() => {
-                        setMarkingAllRead(true);
-                        const body: { feedId?: string; tag?: string } = {};
-                        if (selectedFeedId) body.feedId = selectedFeedId;
-                        if (selectedTag) body.tag = selectedTag;
-
-                        fetch("/api/items/mark-all-read", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify(body)
-                        })
-                          .then(res => {
-                            if (res.ok) {
-                              setItems(prevItems =>
-                                prevItems.map(item => {
-                                  if (selectedFeedId && item.feed.id !== selectedFeedId) {
-                                    return item;
-                                  }
-                                  if (selectedTag && !item.feed.tags?.includes(selectedTag)) {
-                                    return item;
-                                  }
-                                  return item.read ? item : { ...item, read: true };
-                                })
-                              );
-                              // The sidebar owns the per-feed/tag totals.
-                              signalUnreadRefresh();
-                            } else {
-                              return res.json();
-                            }
-                          })
-                          .then(data => {
-                            if (data && data.error) {
-                              setMarkReadError(data.error || "批量标记已读失败");
-                              setTimeout(() => setMarkReadError(null), 5000);
-                            }
-                          })
-                          .catch(() => {
-                            setMarkReadError("批量标记已读失败");
-                            setTimeout(() => setMarkReadError(null), 5000);
-                          })
-                          .finally(() => {
-                            setMarkingAllRead(false);
-                          });
-                      }}
+                      onClick={handleMarkAllRead}
                       disabled={markingAllRead}
                       className="tap-target px-3 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
                       aria-busy={markingAllRead}
                     >
-                      {markingAllRead ? "标记中…" : "全部已读"}
+                      {markingAllRead
+                        ? tHome('items.markingAllRead')
+                        : tHome('items.markAllRead')}
                     </button>
                   )}
                 </div>
@@ -894,47 +933,9 @@ export function HomePage() {
                 onItemClick={handleItemClick}
                 onRateItem={handleRateItem}
                 onBookmarkItem={handleBookmarkItem}
-                onMarkAsRead={async (itemId, source) => {
-                  try {
-                    setMarkReadError(null);
-                    const res = await fetch(`/api/items/${itemId}/read`, {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ read: true, source }),
-                      // The row is an anchor: clicking it starts a document
-                      // navigation right away. keepalive lets this request
-                      // outlive the unmount so the read still lands.
-                      keepalive: true,
-                    });
-
-                    if (!res.ok) {
-                      const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
-                      const errorMessage = errorData.error || res.statusText;
-
-                      if (res.status === 404) {
-                        setItems(prevItems => prevItems.filter(item => item.id !== itemId));
-                        setMarkReadError(tHome('items.errorNotFound') || "Article not found - removed from list");
-                        setTimeout(() => setMarkReadError(null), 3000);
-                      } else {
-                        setMarkReadError(`${tHome('items.markAsReadError') || "Failed to mark as read"}: ${errorMessage}`);
-                        setTimeout(() => setMarkReadError(null), 3000);
-                      }
-                      console.error("Failed to mark item as read:", errorMessage);
-                      return;
-                    }
-
-                    setItems(prevItems =>
-                      prevItems.map(item =>
-                        item.id === itemId ? { ...item, read: true } : item
-                      )
-                    );
-                    signalUnreadRefresh();
-                  } catch (error) {
-                    console.error("Failed to mark item as read:", error);
-                    setMarkReadError(tHome('items.networkError') || "Network error. Please try again.");
-                    setTimeout(() => setMarkReadError(null), 3000);
-                  }
-                }}
+                onMarkAsRead={markItemAsRead}
+                markingAllRead={markingAllRead}
+                onMarkAllRead={handleMarkAllRead}
                 loadingMore={loadingMore}
                 hasMore={hasMore}
               />

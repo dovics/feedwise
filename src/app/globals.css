@@ -199,6 +199,22 @@
       min-height: 0;
     }
   }
+
+  /* Desktop hit area for the row's icon actions (open / mark read / bookmark /
+     rate). `.tap-target` drops to nothing from `sm` up, which left a bare
+     14px glyph as the only clickable surface; 30px is still a compact row but
+     an honest pointer target. Below `sm` the 44px touch rule wins. */
+  .row-action {
+    min-width: 30px;
+    min-height: 30px;
+  }
+
+  @media (width < 40rem) {
+    .row-action {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 }
 
 /* Below `sm` every control is at least 44×44: the issue's acceptance rule, and

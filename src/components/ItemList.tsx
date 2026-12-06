@@ -15,6 +15,12 @@ interface ItemListProps {
   onMarkAsRead: (itemId: string, source: "open" | "dismiss") => void;
   onRateItem?: (itemId: string, value: 1 | -1 | null) => void;
   onBookmarkItem?: (itemId: string, bookmarked: boolean) => void;
+  /**
+   * Marks every item in the current list scope read. Only the home list can
+   * offer this: it owns the feed/tag scope the bulk endpoint needs.
+   */
+  onMarkAllRead?: () => void;
+  markingAllRead?: boolean;
   loadingMore?: boolean;
   hasMore?: boolean;
 }
@@ -27,6 +33,8 @@ export function ItemList({
   onMarkAsRead,
   onRateItem,
   onBookmarkItem,
+  onMarkAllRead,
+  markingAllRead = false,
   loadingMore = false,
   hasMore = true,
 }: ItemListProps) {
@@ -84,18 +92,24 @@ export function ItemList({
                 )}
                 <span className="line-clamp-2 min-w-0 flex-1">{item.title}</span>
               </a>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {/* Primary actions: open the article and dismiss it. They sit
+                    first, always visible, with an icon and a hover fill so the
+                    row has one obvious target each instead of a 1-character
+                    tick. Below `sm` the global 44px rule sizes them; on a
+                    desktop pointer `.row-action` keeps a 30px square. */}
                 <a
                   href={item.link}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => reportItemEvent(item.id, "OPEN_EXTERNAL")}
-                  className="tap-target px-2 text-xs text-accent hover:bg-accent/10 rounded-md transition-colors flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                  title="打开原文"
+                  data-row-action="open"
+                  className="tap-target row-action inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-accent/10 hover:text-accent transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                  title={tHome('items.openOriginal')}
                   aria-label={`Open original article: ${item.title} (opens in new tab)`}
                 >
                   <svg
-                    className="w-3.5 h-3.5"
+                    className="w-4 h-4"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -108,13 +122,44 @@ export function ItemList({
                       d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
                     />
                   </svg>
-                  原文
                 </a>
+                {!item.read && (
+                  <button
+                    onClick={() => onMarkAsRead(item.id, "dismiss")}
+                    data-row-action="read"
+                    className="tap-target row-action inline-flex items-center justify-center rounded-md text-accent hover:bg-accent/20 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                    title={tHome('items.markAsRead')}
+                    aria-label={`Mark ${item.title} as read`}
+                  >
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M5 13l4 4L19 7"
+                      />
+                    </svg>
+                  </button>
+                )}
+                {/* Secondary actions: bookmark, taste signal and the mobile
+                    overflow menu. A hairline separates them from the primary
+                    pair so they read as a group that comes second. */}
+                <span
+                  aria-hidden="true"
+                  data-row-actions-divider
+                  className="self-center mx-0.5 hidden sm:block h-4 w-px bg-theme-subtle shrink-0"
+                />
                 {/* Rating and bookmark are the two actions that do not fit a
                     375px row; below `sm` they live in ItemRowMenu instead. */}
                 <div
                   data-row-actions-desktop
-                  className="hidden sm:flex items-center gap-2"
+                  className="hidden sm:flex items-center gap-1 shrink-0"
                 >
                   {onBookmarkItem && (
                     <BookmarkButton
@@ -131,16 +176,6 @@ export function ItemList({
                     />
                   )}
                 </div>
-                {!item.read && (
-                  <button
-                    onClick={() => onMarkAsRead(item.id, "dismiss")}
-                    className="tap-target inline-flex items-center justify-center rounded-md text-xs text-accent hover:bg-accent/10 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                    title={tHome('items.markAsRead')}
-                    aria-label={`Mark ${item.title} as read`}
-                  >
-                    ✓
-                  </button>
-                )}
                 {(onRateItem || onBookmarkItem) && (
                   <ItemRowMenu
                     rating={item.rating}
@@ -227,7 +262,24 @@ export function ItemList({
           role="status"
           aria-live="polite"
         >
-          {tHome('items.noMoreItems') || "没有更多内容了"}
+          <div>{tHome('items.noMoreItems') || "没有更多内容了"}</div>
+          {/* End of the list is where "I've read this screen, clear the rest"
+              happens; without this the user has to scroll back to the header.
+              Hidden once the visible list has no unread row left. */}
+          {onMarkAllRead && items.some((item) => !item.read) && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              disabled={markingAllRead}
+              aria-busy={markingAllRead}
+              data-mark-all-read
+              className="tap-target mt-2 inline-flex items-center justify-center px-4 py-1.5 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            >
+              {markingAllRead
+                ? tHome('items.markingAllRead')
+                : tHome('items.markAllRead')}
+            </button>
+          )}
         </div>
       )}
     </div>

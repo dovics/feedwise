@@ -9,6 +9,7 @@ import { UserMenu } from "@/components/UserMenu";
 import { Sidebar } from "@/components/Sidebar";
 import { ItemList } from "@/components/ItemList";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
+import { useRateItem } from "@/lib/client/rate";
 import {
   DEFAULT_LIST_CONTEXT,
   saveListContext,
@@ -110,43 +111,29 @@ export function RecommendedPage() {
     }
   }, [tHome]);
 
-  const handleRateItem = useCallback(async (
-    itemId: string,
-    value: 1 | -1 | null
-  ) => {
-    const previousRating = items.find(item => item.id === itemId)?.rating ?? null;
-
-    setItems(prevItems =>
-      prevItems.map(item =>
-        item.id === itemId ? { ...item, rating: value } : item
-      )
-    );
-
-    try {
-      const res = await fetch(`/api/items/${itemId}/rating`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value }),
-      });
-
-      if (!res.ok) {
-        setItems(prevItems =>
-          prevItems.map(item =>
-            item.id === itemId ? { ...item, rating: previousRating } : item
-          )
-        );
-        setError(tHome("items.ratingError"));
+  const handleRateItem = useRateItem(items, setItems, {
+    onRateError: (reason) =>
+      setError(
+        reason === "rejected"
+          ? tHome("items.ratingError")
+          : tHome("items.networkError"),
+      ),
+    markRead: useCallback(async (itemId: string) => {
+      // Deliberately not `handleMarkAsRead("dismiss")`: the read is a side
+      // effect of rating, not an explicit dismissal, so no DISMISS event.
+      try {
+        const res = await fetch(`/api/items/${itemId}/read`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ read: true }),
+        });
+        return res.ok;
+      } catch (error) {
+        console.error("Failed to mark item as read after rating:", error);
+        return false;
       }
-    } catch (error) {
-      console.error("Failed to rate item:", error);
-      setItems(prevItems =>
-        prevItems.map(item =>
-          item.id === itemId ? { ...item, rating: previousRating } : item
-        )
-      );
-      setError(tHome("items.networkError"));
-    }
-  }, [items, tHome]);
+    }, []),
+  });
 
   const handleBookmarkItem = useBookmarkToggle(items, setItems, () =>
     setError(tHome("items.bookmarkError")),
