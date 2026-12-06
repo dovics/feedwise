@@ -63,7 +63,9 @@ else
 fi
 
 echo "Running migrations..."
-su-exec nextjs npx prisma@6 migrate deploy --schema=/app/prisma/schema.prisma
+# The CLI ships in the image's node_modules; reaching for `npx prisma@6` would
+# download it at every start and fail on hosts without outbound network.
+su-exec nextjs node /app/node_modules/prisma/build/index.js migrate deploy --schema=/app/prisma/schema.prisma
 echo "Migrations completed. Starting supervisor..."
 
 # supervisor runs both the web server and the worker as the nextjs user
