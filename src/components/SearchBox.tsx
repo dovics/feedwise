@@ -9,6 +9,13 @@ interface SearchBoxProps {
   onSearch: (query: string, scope: SearchScope) => void;
   placeholder?: string;
   className?: string;
+  /**
+   * The list's current query. Supplying it lets the box show what the home
+   * page restored (e.g. after coming back from the reader); when omitted the
+   * box keeps its own state.
+   */
+  value?: string;
+  initialScope?: SearchScope;
 }
 
 /** Where the recent terms live. Server-side storage is deliberately absent. */
@@ -62,16 +69,29 @@ export function withSearchHistory(
 export function SearchBox({
   onSearch,
   placeholder,
-  className = ""
+  className = "",
+  value,
+  initialScope = "all",
 }: SearchBoxProps) {
   const t = useTranslations('home');
-  const [query, setQuery] = useState("");
-  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [query, setQuery] = useState(value ?? "");
+  const [searchScope, setSearchScope] = useState<SearchScope>(initialScope);
   const [isSearching, setIsSearching] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const timeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+
+  // The list can restore a query the box did not type itself (home page
+  // remounting after the reader). Adjusting state during render is the
+  // sanctioned way to mirror a changed prop — an effect here would render the
+  // old value once and cascade a second render. Typing stays synchronous
+  // because the box only adopts `value` when it actually changes.
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== undefined && value !== syncedValue) {
+    setSyncedValue(value);
+    setQuery(value);
+  }
 
   const persistHistory = useCallback((next: string[]) => {
     setHistory(next);
