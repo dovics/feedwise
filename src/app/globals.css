@@ -99,6 +99,15 @@
   --theme-info-border: #5c6962;
   --theme-info-fill: #83a598;
   --theme-on-info: #1a1a1a;
+
+  /* Control heights. Everything that is a button, chip, input or select takes
+     one of these, so controls sharing a row are the same height by
+     construction. Below `sm` all three collapse to the 44px touch minimum
+     (see the `.control-*` utilities). Values and usage rules:
+     docs/design-language.md. */
+  --control-h-sm: 32px;
+  --control-h: 36px;
+  --control-h-lg: 44px;
 }
 
 @layer base {
@@ -200,19 +209,84 @@
     }
   }
 
+  /* The control-height scale from docs/design-language.md. A control says how
+     prominent it is (`.control-sm` / `.control` / `.control-lg`), not how tall
+     it is, and every control in one row picks the same step.
+
+     An explicit `height` (not a vertical `padding`) is what centres the text:
+     the UA's default line box no longer decides the box, so a placeholder sits
+     on the same centre line as the input's text and the icons next to it.
+     `box-sizing: border-box` is the app-wide default, so the border is inside
+     this height.
+
+     Below `sm` every step becomes the 44px touch minimum: the scale must not
+     shrink a thumb target, and a phone screen has no pointer precision to
+     trade it for. */
+  .control-sm {
+    height: var(--control-h-sm);
+  }
+
+  .control {
+    height: var(--control-h);
+  }
+
+  .control-lg {
+    height: var(--control-h-lg);
+  }
+
+  @media (width < 40rem) {
+    .control-sm,
+    .control,
+    .control-lg {
+      height: var(--control-h-lg);
+      min-height: var(--control-h-lg);
+    }
+  }
+
+  /* A segmented control (SortToggle): the outline is a ring, not a border, so
+     the group is exactly as tall as the buttons inside it. A border plus inner
+     padding would make the group 2–4px taller than the tabs and the header
+     action beside it, which is the misalignment this scale exists to remove. */
+  .control-group {
+    box-shadow: 0 0 0 1px var(--theme-border);
+  }
+
+  /* A secondary action that only appears on row hover. Tailwind wraps `hover:`
+     in `@media (hover: hover)`, so on a touch device wide enough for the
+     desktop layout (a tablet at `sm`+, where the mobile menu is hidden) the
+     button would never appear and the action would be unreachable. Hiding it
+     is therefore itself conditional on having a hover-capable pointer; where
+     there is none, the button is simply shown.
+
+     Note this is the *only* hiding rule for the button: a plain `opacity-0`
+     utility alongside it would be the same specificity in the same layer, and
+     whichever won would depend on Tailwind's emit order. */
+  @media (hover: hover) {
+    .hover-reveal {
+      opacity: 0;
+    }
+
+    .hover-reveal:focus-visible {
+      opacity: 1;
+    }
+  }
+
   /* Desktop hit area for the row's icon actions (open / mark read / bookmark /
      rate). `.tap-target` drops to nothing from `sm` up, which left a bare
-     14px glyph as the only clickable surface; 30px is still a compact row but
-     an honest pointer target. Below `sm` the 44px touch rule wins. */
+     14px glyph as the only clickable surface; the 32px control step is still a
+     compact row but an honest pointer target. Below `sm` both this rule and
+     the global touch rule put the 44px minimum back. */
   .row-action {
-    min-width: 30px;
-    min-height: 30px;
+    height: var(--control-h-sm);
+    min-width: var(--control-h-sm);
+    min-height: var(--control-h-sm);
   }
 
   @media (width < 40rem) {
     .row-action {
-      min-width: 44px;
-      min-height: 44px;
+      height: var(--control-h-lg);
+      min-width: var(--control-h-lg);
+      min-height: var(--control-h-lg);
     }
   }
 }

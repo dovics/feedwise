@@ -11,6 +11,8 @@ const labels: Record<string, string> = {
   "items.markAsRead": "Mark as read",
   "items.markAllRead": "全部已读",
   "items.markingAllRead": "标记中…",
+  "items.markReadAbove": "Mark {count} above as read",
+  "items.readingAbove": "Marking…",
   "items.bookmark": "Save for later",
   "items.bookmarkRemove": "Remove bookmark",
   "items.rateUp": "Like",
@@ -19,10 +21,19 @@ const labels: Record<string, string> = {
   rateDown: "Dislike",
   bookmark: "Save for later",
   bookmarkRemove: "Remove bookmark",
+  markReadAbove: "Mark {count} above as read",
+  readingAbove: "Marking…",
 };
 
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string) => labels[key] ?? key,
+  // The count-bearing labels are asserted verbatim, so interpolate `{count}`
+  // the way the real formatter would.
+  useTranslations: () => (key: string, values?: { count?: number }) => {
+    const template = labels[key] ?? key;
+    return values?.count === undefined
+      ? template
+      : template.replace(/\{count\}/g, String(values.count));
+  },
 }));
 vi.mock("@/lib/client/item-events", () => ({ reportItemEvent: vi.fn() }));
 
@@ -69,10 +80,8 @@ describe("ItemList on small screens", () => {
     // What stays visible: the original link and the read tick, both at least
     // 44×44 on touch screens.
     const original = screen.getByRole("link", { name: /original/i });
-    expect(original.className).toContain("tap-target");
     const markRead = screen.getByRole("button", { name: /mark .* as read/i });
-    expect(markRead.className).toContain("tap-target");
-    // `.row-action` is the desktop floor (30px) that `<sm` overrides to 44px.
+    // `.row-action` is the desktop 32px step that `<sm` overrides to 44px.
     expect(original.className).toContain("row-action");
     expect(markRead.className).toContain("row-action");
   });
@@ -117,9 +126,10 @@ describe("ItemList on small screens", () => {
       "Dislike",
       "Save for later",
     ]);
-    // Every row is a full-width 44px-tall hit area, not a 20px emoji button.
+    // Every row is a full-width control-height hit area, not a 20px emoji
+    // button; `.control` is 44px below `sm`.
     for (const entry of entries) {
-      expect(entry.className).toContain("tap-target");
+      expect(entry.className).toContain("control");
       expect(entry.className).toContain("w-full");
     }
 
@@ -188,8 +198,8 @@ describe("ItemList end-of-list mark-all-read", () => {
     expect(button).toHaveAttribute("data-mark-all-read");
     // In the footer, next to "no more items" — not in the header.
     expect(button.parentElement?.textContent).toContain("items.noMoreItems");
-    // 44px on touch screens.
-    expect(button.className).toContain("tap-target");
+    // 44px on touch screens (`.control` collapses to the touch minimum).
+    expect(button.className).toContain("control");
 
     fireEvent.click(button);
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
@@ -229,5 +239,145 @@ describe("ItemList end-of-list mark-all-read", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "全部已读" })).toBeNull();
+  });
+});
+
+function unread(id: string) {
+  return {
+    id,
+    title: `Title ${id}`,
+    link: `https://example.com/${id}`,
+    description: "",
+    pubDate: "2026-12-01T00:00:00Z",
+    read: false,
+    rating: null,
+    bookmarked: false,
+    feed: { id: "f1", title: "Blog", tags: [] },
+  } as never;
+}
+
+describe("ItemList mark-read-above", () => {
+  it("offers the desktop icon only on rows with unread rows above", () => {
+    const { container } = render(
+      <ItemList
+        items={[unread("i1"), unread("i2"), unread("i3")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onMarkReadAbove={vi.fn()}
+      />,
+    );
+
+    const buttons = Array.from(container.querySelectorAll("[data-mark-read-above]"));
+    expect(buttons).toHaveLength(2);
+    // The first row has nothing above it: no button at all.
+    expect(buttons[0].getAttribute("aria-label")).toBe("Mark 1 above as read");
+    expect(buttons[1].getAttribute("aria-label")).toBe("Mark 2 above as read");
+  });
+
+  it("hides the desktop icon until the row is hovered or focused", () => {
+    const { container } = render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onMarkReadAbove={vi.fn()}
+      />,
+    );
+
+    const row = container.querySelector("article") as HTMLElement;
+    expect(row.className).toContain("group");
+
+    const button = container.querySelector("[data-mark-read-above]") as HTMLElement;
+    // `.hover-reveal` is the opacity-0 half, wrapped in `@media (hover: hover)`
+    // so a touch device at `sm`+ (where the mobile menu is hidden) still sees
+    // the button instead of an unreachable action.
+    expect(button.className).toContain("hover-reveal");
+    expect(button.className).toContain("group-hover:opacity-100");
+    expect(button.className).toContain("group-focus-within:opacity-100");
+    // Desktop only: the phone reaches the same action through the menu.
+    expect(button.className).toContain("hidden");
+    expect(button.className).toContain("sm:inline-flex");
+  });
+
+  it("does not count already-read rows above as work to do", () => {
+    render(
+      <ItemList
+        items={[{ ...(unread("i1") as object), read: true } as never, unread("i2"), unread("i3")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onMarkReadAbove={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Mark 1 above as read" })).toBeInTheDocument();
+  });
+
+  it("is absent when the page offers no handler (recommended list)", () => {
+    const { container } = render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+      />,
+    );
+    expect(container.querySelector("[data-mark-read-above]")).toBeNull();
+  });
+
+  it("runs the same request from the mobile more-menu, with the count in the label", () => {
+    const onMarkReadAbove = vi.fn();
+    render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onRateItem={vi.fn()}
+        onBookmarkItem={vi.fn()}
+        onMarkReadAbove={onMarkReadAbove}
+      />,
+    );
+
+    // Second row's menu: one row above it.
+    const triggers = screen.getAllByRole("button", { name: "More actions" });
+    fireEvent.click(triggers[1]);
+
+    const entry = screen.getByRole("menuitem", { name: "Mark 1 above as read" });
+    expect(entry.className).toContain("control");
+    expect(entry.parentElement?.textContent).toContain("Mark 1 above as read");
+
+    fireEvent.click(entry);
+    expect(onMarkReadAbove).toHaveBeenCalledWith("i2");
+    // The menu closes like every other action.
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("keeps the mobile entry disabled while its request is in flight", () => {
+    render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onRateItem={vi.fn()}
+        onBookmarkItem={vi.fn()}
+        onMarkReadAbove={vi.fn()}
+        markingReadAboveId="i2"
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[1]);
+    const entry = screen.getByRole("menuitem", { name: "Marking…" });
+    expect(entry).toBeDisabled();
+    expect(entry).toHaveAttribute("aria-busy", "true");
   });
 });

@@ -18,11 +18,39 @@ interface ItemListProps {
   /**
    * Marks every item in the current list scope read. Only the home list can
    * offer this: it owns the feed/tag scope the bulk endpoint needs.
+   *
+   * This is the broad "everything, wherever it sits in the list" action; the
+   * per-row `onMarkReadAbove` below is the narrow "only what I have already
+   * scrolled past" one. They must never be merged: one ignores the reading
+   * position, the other is defined by it.
    */
   onMarkAllRead?: () => void;
   markingAllRead?: boolean;
+  /**
+   * Marks the unread rows *before* `itemId` in the current list sequence (and
+   * within the current filters) read. The caller re-derives the same set from
+   * its own state; this component only names the cursor row.
+   */
+  onMarkReadAbove?: (itemId: string) => void;
+  /** The row whose mark-read-above request is in flight, if any. */
+  markingReadAboveId?: string | null;
   loadingMore?: boolean;
   hasMore?: boolean;
+}
+
+/**
+ * How many list rows before `index` are still unread. The list is rendered in
+ * list order, so this is the same "above" the API defines, computed locally so
+ * the button label and the server count agree.
+ */
+export function unreadBefore(items: Array<{ read: boolean }>, index: number): number {
+  let count = 0;
+  for (let cursor = 0; cursor < index; cursor += 1) {
+    if (!items[cursor].read) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function ItemList({
@@ -35,6 +63,8 @@ export function ItemList({
   onBookmarkItem,
   onMarkAllRead,
   markingAllRead = false,
+  onMarkReadAbove,
+  markingReadAboveId = null,
   loadingMore = false,
   hasMore = true,
 }: ItemListProps) {
@@ -57,7 +87,8 @@ export function ItemList({
       {items.map((item, index) => (
         <article
           key={item.id}
-          className={`px-4 py-2.5 hover:bg-theme-surface/80 transition-colors ${
+          // `group` scopes the hover-revealed secondary action to its own row.
+          className={`group px-4 py-2.5 hover:bg-theme-surface/80 transition-colors ${
             item.rating === -1
               ? "opacity-50"
               : item.read
@@ -104,7 +135,7 @@ export function ItemList({
                   rel="noopener noreferrer"
                   onClick={() => reportItemEvent(item.id, "OPEN_EXTERNAL")}
                   data-row-action="open"
-                  className="tap-target row-action inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-accent/10 hover:text-accent transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                  className="row-action inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-accent/10 hover:text-accent transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   title={tHome('items.openOriginal')}
                   aria-label={`Open original article: ${item.title} (opens in new tab)`}
                 >
@@ -127,7 +158,7 @@ export function ItemList({
                   <button
                     onClick={() => onMarkAsRead(item.id, "dismiss")}
                     data-row-action="read"
-                    className="tap-target row-action inline-flex items-center justify-center rounded-md text-accent hover:bg-accent/20 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                    className="row-action inline-flex items-center justify-center rounded-md text-accent hover:bg-accent/20 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                     title={tHome('items.markAsRead')}
                     aria-label={`Mark ${item.title} as read`}
                   >
@@ -176,7 +207,60 @@ export function ItemList({
                     />
                   )}
                 </div>
-                {(onRateItem || onBookmarkItem) && (
+                {/* "Mark everything above read" is the narrow counterpart to
+                    the header's "all read": it clears the unread rows already
+                    scrolled past without touching what is still below. Desktop
+                    only (below `sm` it lives in ItemRowMenu as a labelled
+                    entry), and revealed on hover/focus so the static row keeps
+                    the density HYPE-49 settled on. Rendered only when there is
+                    something above to read: a 0-count button would be a no-op
+                    that still costs a hover slot. */}
+                {onMarkReadAbove && (() => {
+                  const above = unreadBefore(items, index);
+                  if (above === 0) {
+                    return null;
+                  }
+                  const busy = markingReadAboveId === item.id;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => onMarkReadAbove(item.id)}
+                      disabled={busy}
+                      aria-busy={busy}
+                      data-mark-read-above
+                      title={tHome('items.markReadAbove', { count: above })}
+                      aria-label={tHome('items.markReadAbove', { count: above })}
+                      // `.hover-reveal` hides it only on hover-capable
+                      // pointers and shows it again on row hover / focus; on a
+                      // touch tablet at `sm`+ (no hover, mobile menu hidden)
+                      // it stays visible so the action is reachable.
+                      className="row-action hover-reveal group-hover:opacity-100 group-focus-within:opacity-100 hidden sm:inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-accent/10 hover:text-accent transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {/* Arrow up + tick: the direction the clear runs in. */}
+                      <svg
+                        className="w-4 h-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M12 20V6m0 0l-4 4m4-4l4 4"
+                        />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M7 3h10"
+                        />
+                      </svg>
+                    </button>
+                  );
+                })()}
+                {(onRateItem || onBookmarkItem || onMarkReadAbove) && (
                   <ItemRowMenu
                     rating={item.rating}
                     bookmarked={item.bookmarked}
@@ -186,11 +270,20 @@ export function ItemList({
                         ? (bookmarked) => onBookmarkItem(item.id, bookmarked)
                         : undefined
                     }
+                    unreadAbove={onMarkReadAbove ? unreadBefore(items, index) : 0}
+                    onMarkReadAbove={
+                      onMarkReadAbove ? () => onMarkReadAbove(item.id) : undefined
+                    }
+                    markingReadAbove={markingReadAboveId === item.id}
                   />
                 )}
               </div>
             </div>
-            <div className="mt-1 text-[11px] text-theme-secondary">
+            {/* `text-xs` (12px) is the floor: 11px metadata was the smallest
+                text on the page and read as a different type scale from the
+                reader. `leading-normal` keeps the line box from collapsing
+                below the glyphs of the Chinese date labels. */}
+            <div className="mt-1 text-xs leading-normal text-theme-secondary">
               <span className="truncate inline-block max-w-[200px]" title={item.feed.title}>
                 {item.feed.title}
               </span>
@@ -273,7 +366,7 @@ export function ItemList({
               disabled={markingAllRead}
               aria-busy={markingAllRead}
               data-mark-all-read
-              className="tap-target mt-2 inline-flex items-center justify-center px-4 py-1.5 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="control mt-2 inline-flex items-center justify-center px-4 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               {markingAllRead
                 ? tHome('items.markingAllRead')

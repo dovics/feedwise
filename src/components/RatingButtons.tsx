@@ -21,7 +21,7 @@ export function RatingButtons({
   const sizeClass = size === "sm" ? "px-1.5 text-xs" : "px-2 text-sm";
 
   const buttonClass = (isActive: boolean) =>
-    `tap-target row-action inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+    `row-action inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
       isActive
         ? "bg-accent/20 text-accent"
         : "text-theme-secondary hover:bg-accent/10 hover:text-accent"

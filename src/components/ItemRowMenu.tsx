@@ -8,6 +8,15 @@ interface ItemRowMenuProps {
   bookmarked?: boolean;
   onRate?: (value: 1 | -1 | null) => void;
   onBookmark?: (bookmarked: boolean) => void;
+  /**
+   * How many rows above this one are unread. `0` hides the entry: there is
+   * nothing for "mark above read" to do, and a disabled item would only make
+   * the menu longer.
+   */
+  unreadAbove?: number;
+  onMarkReadAbove?: () => void;
+  /** The row's mark-above request is in flight: keep the menu entry disabled. */
+  markingReadAbove?: boolean;
 }
 
 /**
@@ -18,13 +27,18 @@ interface ItemRowMenuProps {
  * behind one 44px trigger.
  *
  * `sm` and wider never sees this component: the caller hides it and keeps the
- * inline controls, which is the desktop layout that already worked.
+ * inline controls, which is the desktop layout that already worked. The
+ * "mark above read" action is the mirror image — desktop shows a hover icon,
+ * this menu is the only place a phone can reach it.
  */
 export function ItemRowMenu({
   rating = null,
   bookmarked = false,
   onRate,
   onBookmark,
+  unreadAbove = 0,
+  onMarkReadAbove,
+  markingReadAbove = false,
 }: ItemRowMenuProps) {
   const t = useTranslations("home.items");
   const [open, setOpen] = useState(false);
@@ -54,12 +68,14 @@ export function ItemRowMenu({
     };
   }, [open]);
 
-  if (!onRate && !onBookmark) {
+  const showMarkAbove = Boolean(onMarkReadAbove) && unreadAbove > 0;
+
+  if (!onRate && !onBookmark && !showMarkAbove) {
     return null;
   }
 
   const itemClass = (isActive: boolean) =>
-    `tap-target w-full justify-start gap-2 px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+    `control inline-flex w-full justify-start gap-2 px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
       isActive
         ? "bg-accent/20 text-accent"
         : "text-theme-primary hover:bg-theme-surface/80"
@@ -136,6 +152,34 @@ export function ItemRowMenu({
             >
               <span aria-hidden="true">{bookmarked ? "★" : "☆"}</span>
               <span>{bookmarked ? t("bookmarkRemove") : t("bookmark")}</span>
+            </button>
+          )}
+          {showMarkAbove && onMarkReadAbove && (
+            // The count is in the label, not a bare icon: on a phone this is
+            // the only chance to show what the tap will cover before it runs.
+            <button
+              type="button"
+              role="menuitem"
+              data-mark-read-above-menu
+                              aria-label={
+                    markingReadAbove
+                      ? t("readingAbove")
+                      : t("markReadAbove", { count: unreadAbove })
+                  }
+              disabled={markingReadAbove}
+              aria-busy={markingReadAbove}
+              onClick={() => {
+                onMarkReadAbove();
+                setOpen(false);
+              }}
+              className={`${itemClass(false)} disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
+              <span aria-hidden="true">↑</span>
+              <span>
+                {markingReadAbove
+                  ? t("readingAbove")
+                  : t("markReadAbove", { count: unreadAbove })}
+              </span>
             </button>
           )}
         </div>

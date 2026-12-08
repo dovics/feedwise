@@ -17,13 +17,22 @@ afterEach(cleanup);
 
 /**
  * Every control below `sm` must be at least 44×44 — the smallest touch target
- * a thumb hits reliably. `.tap-target` sets the minimum only on narrow
- * viewports (the desktop row keeps its compact density), so each control just
- * has to carry the class; the actual measurement is verified in Chromium at
- * 375px (see the issue's walkthrough).
+ * a thumb hits reliably. Controls now say *how prominent* they are through the
+ * shared height scale (`docs/design-language.md`: `.control-sm` 32px / `.
+ * control` 36px / `.control-lg` 44px), which collapses to 44px below `sm`;
+ * `.row-action` is the same floor for the row icons, and `.tap-target` is the
+ * older one-off class still used by a few dropdown rows. Any of them is a
+ * valid declaration of the touch minimum; the actual pixel measurement is
+ * verified in Chromium at 375px (see the issue's walkthrough).
  */
+const HEIGHT_TOKENS = ["control", "control-sm", "control-lg", "row-action", "tap-target"];
+
+function heightToken(element: HTMLElement): string | undefined {
+  return Array.from(element.classList).find((name) => HEIGHT_TOKENS.includes(name));
+}
+
 function expectTapTarget(element: HTMLElement, label: string) {
-  expect(element.className, label).toContain("tap-target");
+  expect(heightToken(element), `${label} carries a control-height token`).toBeDefined();
 }
 
 describe("touch targets on the list header", () => {

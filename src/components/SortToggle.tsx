@@ -17,14 +17,14 @@ export function SortToggle({ value, onChange }: SortToggleProps) {
   const t = useTranslations("home");
 
   const buttonClass = (isActive: boolean) =>
-    `tap-target inline-flex items-center justify-center px-3 text-sm font-medium rounded-md transition-colors focus-ring ${
+    `control inline-flex items-center justify-center px-3 text-sm font-medium rounded-md transition-colors focus-ring ${
       isActive
         ? "bg-accent/20 text-accent"
         : "text-theme-secondary hover:bg-accent/10 hover:text-accent"
     }`;
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-md border border-theme p-0.5">
+    <div className="control-group inline-flex items-center gap-1 rounded-md">
       <button
         type="button"
         onClick={() => onChange("priority")}
