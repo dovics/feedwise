@@ -197,10 +197,18 @@ describe("buildItemSiblingQuery", () => {
   it("reads the cursor row's ordering values from the table, not from JS", () => {
     const { sql, values } = render(buildItemSiblingQuery(sibling()));
     expect(sql).toContain(
-      'WITH "current_item" AS ( SELECT "id", "priority_score", "pub_date" FROM "item"',
+      'WITH "current_item" AS ( SELECT "item"."id", "item"."priority_score", "item"."pub_date" FROM "item"',
     );
     expect(sql).toContain('WHERE "item"."id" = ?');
     expect(values).toContain("cursor-1");
+  });
+
+  it("keeps the cursor inside the caller's feeds", () => {
+    // A foreign item id must not resolve to a cursor: its ordering values
+    // would be compared against this user's rows and could place a boundary
+    // in a sequence they never listed.
+    const { sql } = render(buildItemSiblingQuery(sibling()));
+    expect(sql).toContain('AND "item"."feed_id" IN (?::text)');
   });
 
   it("takes the first row after the cursor, in list order", () => {
