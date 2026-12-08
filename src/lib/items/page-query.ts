@@ -77,6 +77,23 @@ function orderByClause(usePriority: boolean): Prisma.Sql {
     : Prisma.sql`ORDER BY "item"."pub_date" DESC, "item"."id" DESC`;
 }
 
+/**
+ * The cursor row, restricted to the caller's own feeds. Selecting it by id
+ * alone would let another user's item act as a cursor: its ordering values
+ * would then be compared against the caller's rows and could place a
+ * plausible "before/after" boundary in a list the caller never saw. An empty
+ * CTE means "not in this user's list" and both callers treat it as no cursor.
+ */
+function cursorClause(feedIds: string[], cursorId: string): Prisma.Sql {
+  return Prisma.sql`
+    WITH "current_item" AS (
+      SELECT "item"."id", "item"."priority_score", "item"."pub_date"
+        FROM "item"
+       WHERE "item"."id" = ${cursorId}
+         AND ${feedClause(feedIds)}
+    )`;
+}
+
 /** The exact reverse of [orderByClause], i.e. the order the reader walks. */
 function reverseOrderByClause(usePriority: boolean): Prisma.Sql {
   return usePriority
@@ -125,6 +142,42 @@ export function buildItemPageQuery(query: ItemPageQuery): Prisma.Sql {
      ${orderByClause(query.usePriority)}
      LIMIT ${query.limit}
     OFFSET ${query.skip}
+  `;
+}
+
+export interface MarkReadAboveQuery extends ItemListScope {
+  cursorId: string;
+}
+
+/**
+ * `UPDATE "item" SET "read" = true WHERE "id" IN (SELECT … WHERE <cursor is
+ * above this row>)` — the "mark everything above read" bulk write.
+ *
+ * The id range is computed by the same `whereClause` / ordering / cursor
+ * predicate the list and the reader use, so a page that is scrolled and
+ * sorted in any supported way gets exactly the rows above it. Nothing is sent
+ * as an id array: the client only names a cursor, and the server re-derives
+ * the sequence, which is the only way pagination and ordering cannot drift
+ * apart from what the user saw.
+ *
+ * `read = false` appears twice on purpose: the cursor's own row is excluded by
+ * the "before" predicate, and only unread rows are worth writing. The outer
+ * `count` is therefore the number of rows that actually changed.
+ */
+export function buildMarkReadAboveQuery(query: MarkReadAboveQuery): Prisma.Sql {
+  const { cursorId, ...scope } = query;
+
+  return Prisma.sql`
+    UPDATE "item"
+       SET "read" = true
+     WHERE "item"."read" = false
+       AND "item"."id" IN (
+         ${cursorClause(scope.feedIds, cursorId)}
+         SELECT "item"."id"
+           FROM "item", "current_item"
+          ${whereClause(scope)}
+            AND ${siblingFilterClause(scope.usePriority, "prev")}
+       )
   `;
 }
 
@@ -202,11 +255,7 @@ export function buildItemSiblingQuery(query: ItemSiblingQuery): Prisma.Sql {
       : reverseOrderByClause(scope.usePriority);
 
   return Prisma.sql`
-    WITH "current_item" AS (
-      SELECT "id", "priority_score", "pub_date"
-        FROM "item"
-       WHERE "item"."id" = ${cursorId}
-    )
+    ${cursorClause(scope.feedIds, cursorId)}
     SELECT "item"."id"
       FROM "item", "current_item"
      ${whereClause(scope)}
