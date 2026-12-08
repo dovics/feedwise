@@ -103,7 +103,10 @@
       "moreActions": "More actions",
       "openOriginal": "Open original",
       "markAllRead": "Mark all as read",
-      "markingAllRead": "Marking…"
+      "markingAllRead": "Marking…",
+      "markReadAbove": "Mark {count} above as read",
+      "readingAbove": "Marking…",
+      "markReadAboveError": "Failed to mark items above as read"
     },
     "filter": {
       "all": "All",

@@ -103,7 +103,10 @@
       "moreActions": "更多操作",
       "openOriginal": "打开原文",
       "markAllRead": "全部已读",
-      "markingAllRead": "标记中…"
+      "markingAllRead": "标记中…",
+      "markReadAbove": "标记以上 {count} 篇为已读",
+      "readingAbove": "标记中…",
+      "markReadAboveError": "标记以上已读失败"
     },
     "filter": {
       "all": "全部",

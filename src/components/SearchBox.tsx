@@ -250,7 +250,11 @@ export function SearchBox({
             onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder={placeholder || t('search.placeholder') || "搜索..."}
-            className="tap-target block w-full pl-10 pr-10 border border-theme rounded-md leading-5 bg-theme-background placeholder-theme-secondary text-theme-primary focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent sm:text-sm transition-colors"
+            // `.control` is the shared 36px (44px on phones) height token: the
+            // explicit height is what centres the text and the placeholder,
+            // instead of `leading-5` locking the line box to 20px inside a
+            // taller box. No `py`: padding would fight the fixed height.
+            className="control block w-full pl-10 pr-10 border border-theme rounded-md bg-theme-background placeholder-theme-secondary text-theme-primary sm:text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
             aria-label="搜索文章"
             aria-busy={isSearching}
           />
@@ -277,11 +281,46 @@ export function SearchBox({
               </svg>
             </button>
           )}
+          {isSearching && (
+            // Anchored to the input, not to the whole row, so it centres on
+            // the same line box as the text instead of drifting over the
+            // scope selector. It steps left when the clear button is present.
+            <div
+              data-search-spinner
+              className={`absolute inset-y-0 flex items-center pointer-events-none ${
+                query ? "right-10 pr-1" : "right-0 pr-3"
+              }`}
+            >
+              <svg
+                className="animate-spin h-5 w-5 text-accent"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+            </div>
+          )}
         </div>
         <select
           value={searchScope}
           onChange={handleScopeChange}
-          className="tap-target px-2 sm:px-3 border border-theme rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
+          // Same `.control` step as the input, so the two ends of the search
+          // row share one height instead of each following its own content.
+          className="control px-2 sm:px-3 border border-theme rounded-md bg-theme-background text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
           aria-label="搜索范围"
         >
           <option value="all">{t('search.scope.all') || '全部'}</option>
@@ -289,31 +328,6 @@ export function SearchBox({
           <option value="description">{t('search.scope.description') || '摘要'}</option>
         </select>
       </div>
-      {isSearching && (
-        <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-          <svg
-            className="animate-spin h-5 w-5 text-accent"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            />
-          </svg>
-        </div>
-      )}
       {showHistory && (
         // A plain group, not a `listbox`: the input is not a combobox (no
         // `aria-expanded` / `aria-activedescendant`), and the suggestions are

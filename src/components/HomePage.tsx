@@ -104,6 +104,9 @@ export function HomePage() {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingAllRead, setMarkingAllRead] = useState(false);
+  // The row whose "mark above read" is in flight; one at a time, so repeated
+  // taps on another row cannot stack overlapping writes.
+  const [markingReadAboveId, setMarkingReadAboveId] = useState<string | null>(null);
 
   // Summary state
   const [summary, setSummary] = useState<SummaryRecord | null>(null);
@@ -532,6 +535,93 @@ export function HomePage() {
       });
   }, [markingAllRead, selectedFeedId, selectedTag, signalUnreadRefresh]);
 
+  /**
+   * Clears the unread rows **above** one row without touching the rest of the
+   * list. The three bulk read actions have deliberately different scopes:
+   * - `markItemAsRead` — one row;
+   * - `handleMarkAllRead` — the whole feed/tag scope, wherever it sits;
+   * - `handleMarkReadAbove` — the cursor and everything before it in the
+   *   sequence the user is currently looking at (filters + sort included).
+   * They must not be merged: the first two ignore reading position, this one
+   * is defined by it.
+   *
+   * Optimistic update touches only the rows before the cursor in the rendered
+   * list — the same predicate the API applies server-side. A failure rolls
+   * back exactly those rows, so nothing below the cursor flashes read/unread.
+   * On success the sidebar re-reads its totals; the list itself is not
+   * refetched and the scroll position is left alone.
+   */
+  const handleMarkReadAbove = useCallback(async (beforeItemId: string) => {
+    if (markingReadAboveId) return;
+
+    // Snapshot the rows the request may flip, so rollback cannot over-reach.
+    const cursorIndex = items.findIndex((item) => item.id === beforeItemId);
+    if (cursorIndex < 0) return;
+    const affected = items
+      .slice(0, cursorIndex)
+      .filter((item) => !item.read)
+      .map((item) => item.id);
+    if (affected.length === 0) return;
+    const affectedIds = new Set(affected);
+
+    const body: Record<string, string> = { beforeItemId };
+    if (selectedFeedId) body.feedId = selectedFeedId;
+    if (selectedTag) body.tag = selectedTag;
+    if (bookmarkedOnly) body.bookmarked = "true";
+    if (searchQuery) body.q = searchQuery;
+    if (searchScope !== "all") body.scope = searchScope;
+    body.sort = sort;
+    if (readStatusFilter !== "all") body.read = readStatusFilter === "read" ? "true" : "false";
+
+    setMarkingReadAboveId(beforeItemId);
+    setMarkReadError(null);
+    setItems((prev) =>
+      prev.map((item) => (affectedIds.has(item.id) ? { ...item, read: true } : item)),
+    );
+
+    try {
+      const res = await fetch("/api/items/mark-read-above", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({} as { error?: string }));
+        setItems((prev) =>
+          prev.map((item) => (affectedIds.has(item.id) ? { ...item, read: false } : item)),
+        );
+        setMarkReadError(
+          data.error || tHome('items.markReadAboveError') || "Failed to mark items above as read",
+        );
+        setTimeout(() => setMarkReadError(null), 5000);
+        return;
+      }
+
+      signalUnreadRefresh();
+    } catch {
+      setItems((prev) =>
+        prev.map((item) => (affectedIds.has(item.id) ? { ...item, read: false } : item)),
+      );
+      setMarkReadError(tHome('items.networkError') || "Network error. Please try again.");
+      setTimeout(() => setMarkReadError(null), 5000);
+    } finally {
+      setMarkingReadAboveId(null);
+    }
+  }, [
+    markingReadAboveId,
+    items,
+    selectedFeedId,
+    selectedTag,
+    bookmarkedOnly,
+    searchQuery,
+    searchScope,
+    sort,
+    readStatusFilter,
+    signalUnreadRefresh,
+    tHome,
+  ]);
+
   const generateSummary = useCallback(async (force: boolean = false) => {
     setSummaryLoading(true);
     setSummaryError(null);
@@ -872,7 +962,7 @@ export function HomePage() {
                     <button
                       onClick={handleMarkAllRead}
                       disabled={markingAllRead}
-                      className="tap-target px-3 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
+                      className="control px-3 text-sm font-medium text-accent hover:bg-accent/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
                       aria-busy={markingAllRead}
                     >
                       {markingAllRead
@@ -936,6 +1026,8 @@ export function HomePage() {
                 onMarkAsRead={markItemAsRead}
                 markingAllRead={markingAllRead}
                 onMarkAllRead={handleMarkAllRead}
+                onMarkReadAbove={handleMarkReadAbove}
+                markingReadAboveId={markingReadAboveId}
                 loadingMore={loadingMore}
                 hasMore={hasMore}
               />

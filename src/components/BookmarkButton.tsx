@@ -32,7 +32,7 @@ export function BookmarkButton({
       aria-label={bookmarked ? t("bookmarkRemove") : t("bookmark")}
       aria-pressed={bookmarked}
       title={bookmarked ? t("bookmarkRemove") : t("bookmark")}
-      className={`tap-target row-action inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`row-action inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
         bookmarked
           ? "text-accent bg-accent/20"
           : "text-theme-secondary hover:bg-accent/10 hover:text-accent"

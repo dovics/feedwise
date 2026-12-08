@@ -201,7 +201,7 @@ export function SummariesPage() {
             </h1>
             <Link
               href="/"
-              className="tap-target inline-flex items-center text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 transition-colors focus-ring"
+              className="control inline-flex items-center text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 transition-colors focus-ring"
             >
               {t("backToHome")}
             </Link>
@@ -311,7 +311,7 @@ export function SummariesPage() {
                             disabled={!newerDate}
                             title={t("next")}
                             aria-label={t("next")}
-                            className="tap-target inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="control-sm inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             ←
                           </button>
@@ -321,7 +321,7 @@ export function SummariesPage() {
                             disabled={!olderDate}
                             title={t("previous")}
                             aria-label={t("previous")}
-                            className="tap-target inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="control-sm inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             →
                           </button>

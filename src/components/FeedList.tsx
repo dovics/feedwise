@@ -178,7 +178,7 @@ export function FeedList({
                   if (failing) showFailure(feed, failures, event.currentTarget);
                 }}
                 onBlur={hideFailure}
-                className={`tap-target flex-1 min-w-0 flex items-center text-left px-3 py-2 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+                className={`control flex-1 min-w-0 flex items-center text-left px-3 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
                   selectedFeedId === feed.id
                     ? "bg-[var(--theme-selection)] text-accent font-medium"
                     : "hover:bg-theme-surface text-theme-primary"
@@ -239,7 +239,7 @@ export function FeedList({
                 <button
                   onClick={() => onRefreshFeed(feed.id)}
                   disabled={refreshing === feed.id}
-                  className={`tap-target inline-flex items-center justify-center rounded text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 flex-shrink-0 ${
+                  className={`control-sm inline-flex items-center justify-center rounded text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 flex-shrink-0 ${
                     refreshing === feed.id
                       ? "text-accent/60 cursor-not-allowed"
                       : "text-accent hover:bg-accent/10"
@@ -253,7 +253,7 @@ export function FeedList({
                 <button
                   onClick={() => onDeleteFeed(feed.id)}
                   disabled={deletingFeed === feed.id}
-                  className="tap-target inline-flex items-center justify-center rounded text-xs transition-colors text-danger hover:bg-danger-bg disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 flex-shrink-0"
+                  className="control-sm inline-flex items-center justify-center rounded text-xs transition-colors text-danger hover:bg-danger-bg disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 flex-shrink-0"
                   title={tHome("feeds.unsubscribe")}
                   aria-label={`Unsubscribe from ${feed.title}`}
                   aria-busy={deletingFeed === feed.id}
