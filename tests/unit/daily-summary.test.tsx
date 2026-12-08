@@ -44,6 +44,21 @@ describe("DailySummary", () => {
     expect(getByText("summary.browseHistory")).toBeInTheDocument();
   });
 
+  it("says it is generating instead of 'not generated' while a request is in flight", () => {
+    const { queryByText, getAllByText } = render(
+      <DailySummary
+        summary={null}
+        loading={true}
+        onRefresh={() => {}}
+        historyHref="/summaries"
+      />,
+    );
+
+    expect(queryByText("summary.noSummary")).toBeNull();
+    expect(queryByText("summary.noSummaryHint")).toBeNull();
+    expect(getAllByText("summary.generating").length).toBeGreaterThan(0);
+  });
+
   it("does not claim the summary is missing before the probe finished", () => {
     const { queryByText } = render(
       <DailySummary

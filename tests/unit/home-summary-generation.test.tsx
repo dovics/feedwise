@@ -180,6 +180,22 @@ describe("HomePage summary generation", () => {
     expect(saved.content).toBe("第一段已经到达，第二段");
   });
 
+  it("enters the generating state on regenerate without flashing 'not generated'", async () => {
+    // Never settles: the page stays in the regeneration window the user sees.
+    mockRoutes({ stream: () => new Promise<Response>(() => {}) });
+    render(<HomePage />);
+
+    const button = await screen.findByRole("button", { name: /regenerate/i });
+    fireEvent.click(button);
+
+    // Same synchronous render as the click: the empty-state copy must not win.
+    expect(screen.queryByText("noSummary")).toBeNull();
+    expect(screen.queryByText("noSummaryHint")).toBeNull();
+    expect(screen.getAllByText("generating").length).toBeGreaterThan(0);
+    // The previous summary stays on screen until the stream replaces it.
+    expect(screen.getByText("旧摘要")).toBeInTheDocument();
+  });
+
   it("saves clean content after a done event and clears the error", async () => {
     const calls = mockRoutes({
       stream: () => streamResponse([
