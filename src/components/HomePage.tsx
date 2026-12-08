@@ -628,10 +628,9 @@ export function HomePage() {
     setStreamingContent('');
     setIsStreaming(true);
 
-    // Clear existing summary when regenerating
-    if (force) {
-      setSummary(null);
-    }
+    // Keep the previous summary visible while regenerating: `streamingContent`
+    // takes over the body as soon as the first delta arrives, so there is no
+    // moment where the card looks like today has no summary.
 
     try {
       const response = await fetch("/api/summaries/stream", {

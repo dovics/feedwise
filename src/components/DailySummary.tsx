@@ -225,7 +225,13 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
                 {tSummary("title")}
               </h2>
               <p className="text-sm text-theme-secondary">
-                {summary ? (
+                {/* "Generating" outranks both the stale date and the empty
+                    state: on regenerate the old summary must not be labelled
+                    as missing, and the user needs to see the request is
+                    running before the first stream chunk lands. */}
+                {loading || isStreaming ? (
+                  tSummary("generating")
+                ) : summary ? (
                   <>
                     {formattedDate}
                     {` • ${tSummary("itemCount", { count: summary.itemCount })}`}
@@ -352,7 +358,7 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
               </div>
             </div>
           )}
-          {loading && !summary && !error && !isStreaming ? (
+          {!summary && !error && (loading || isStreaming) ? (
             <div className="flex items-center justify-center py-8">
               <div className="flex items-center gap-3 text-theme-secondary">
                 <svg
@@ -391,6 +397,10 @@ export function DailySummary({ summary, loading, error, onRefresh, onRegenerate,
               )}
             </>
           ) : (
+            // The "not generated yet" hint is only truthful once no request
+            // is in flight; during generation the spinner above owns the area.
+            !loading &&
+            !isStreaming &&
             historyHref &&
             checked && (
               <div className="flex flex-col items-start gap-2 py-4 text-sm text-theme-secondary">
