@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="FeedWise">
+  <title>FeedWise</title>
+  <path d="M 138.67 325.58 L 197.3 421.08 L 80.03 421.08 Z" fill="#83a598"/>
+  <path d="M 138.67 236.9 A 147.34 147.34 0 0 1 286.01 384.25" fill="none" stroke="#ebdbb2" stroke-width="73.67" stroke-linecap="round"/>
+  <path d="M 138.67 127.76 A 256.49 256.49 0 0 1 395.16 384.25" fill="none" stroke="#ebdbb2" stroke-width="73.67" stroke-linecap="round"/>
+</svg>

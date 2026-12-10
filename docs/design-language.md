@@ -117,3 +117,27 @@ HYPE-78 之前，每个组件各自写 `px-3 text-sm`，桌面端控件高度落
 4. 触控：窄屏是否由 `.control-*` 或全局 44px 兜底覆盖；图标按钮是否 ≥ 32px。
 5. 层级：是主操作（常显）还是次级操作（hover / 菜单）。
 6. 文案：`messages/zh.json` 与 `messages/en.json` 同时补齐，数量类文案带占位符。
+
+## 9. 品牌图标
+
+图形是 RSS 双弧 + 上指三角（三角即「赞」的抽象），完整推导与备选方案见
+`docs/superpowers/specs/2026-12-10-brand-icon-design.md`（该目录不入库，口径以下面为准）。
+
+- **母版**：`public/icons/mark.svg`（深色，弧线 `#ebdbb2`、三角 `#83a598`）与
+  `public/icons/mark-light.svg`（弧线 `#3c3836`、三角 `#076678`）。透明底，`viewBox 0 0 512 512`，
+  整体墨迹包围盒 352 × 330、中心 `(255.75, 255.75)`；三角底边 `y = 421.08`
+  与内弧圆头下沿 `384.25 + 73.67/2 = 421.085` 共线。三角在构图上偏下，整体仍居中。
+- **颜色只用 `palettes.ts` 里已有的 Gruvbox 值**，不新增颜色；两套配色对各自底色的
+  对比度均 ≥ 4.5:1。
+- **位图一律是不透明的 `#282828` 方底**：透明底在白色标签栏上对比度只有 1.37 / 2.69，
+  几乎不可见。透明母版只用于应用内与文档，不进 manifest。
+- **内缩比例**：`icon-192` / `icon-512` / `apple-touch-icon` / favicon 四档取 `0.88`；
+  maskable 取 `0.82`（安全圆 r = 画布 40% = 204.8，0.86 起开始越界）。
+- **生成**：`npm run icons`（`scripts/generate-icons.mjs`）读母版栅格化并合成，
+  覆盖四个 png 与 `src/app/favicon.ico`（16/32/48/256）。同一平台、同一 `sharp` 版本
+  重跑结果逐字节一致；**不承诺跨平台一致**，所以 CI 只做解码断言
+  （尺寸、不透明方底、安全圆、ico 档位，见 `tests/unit/pwa-manifest.test.ts`），
+  不比对产物字节。
+
+改图标时：只改母版 SVG，然后 `npm run icons` + `npx vitest run tests/unit/pwa-manifest.test.ts`；
+不要手改位图产物。
