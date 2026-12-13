@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { Feed } from "@/types/feed";
 import { useTranslations } from "next-intl";
+import { ChevronRight, Close, Refresh, Trash } from "@/components/icons";
 
 /** Consecutive sync failures before a feed is flagged in the list. */
 export const FEED_FAILURE_WARNING_THRESHOLD = 3;
@@ -196,9 +197,9 @@ export function FeedList({
                 <span
                   data-feed-marker
                   aria-hidden="true"
-                  className={`mr-1.5 shrink-0 ${selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"}`}
+                  className={`mr-1.5 shrink-0 inline-flex ${selectedFeedId === feed.id ? "text-accent" : "text-theme-muted"}`}
                 >
-                  ▸
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </span>
                 <span
                   className="truncate flex-1 min-w-0"
@@ -248,7 +249,11 @@ export function FeedList({
                   aria-label={refreshing === feed.id ? `Refreshing ${feed.title}` : `Refresh ${feed.title}`}
                   aria-busy={refreshing === feed.id}
                 >
-                  {refreshing === feed.id ? "⟳" : "↻"}
+                  <Refresh
+                    className={`h-3.5 w-3.5 ${
+                      refreshing === feed.id ? "animate-spin motion-reduce:animate-none" : ""
+                    }`}
+                  />
                 </button>
                 <button
                   onClick={() => onDeleteFeed(feed.id)}
@@ -258,7 +263,11 @@ export function FeedList({
                   aria-label={`Unsubscribe from ${feed.title}`}
                   aria-busy={deletingFeed === feed.id}
                 >
-                  {deletingFeed === feed.id ? "…" : "✕"}
+                  {deletingFeed === feed.id ? (
+                    <Trash className="h-3.5 w-3.5" />
+                  ) : (
+                    <Close className="h-3.5 w-3.5" />
+                  )}
                 </button>
               </div>
             </div>

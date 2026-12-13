@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { ThumbDown, ThumbUp } from "@/components/icons";
 
 interface RatingButtonsProps {
   rating?: 1 | -1 | null;
@@ -19,6 +20,7 @@ export function RatingButtons({
 
   const active = rating ?? null;
   const sizeClass = size === "sm" ? "px-1.5 text-xs" : "px-2 text-sm";
+  const iconClass = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
 
   const buttonClass = (isActive: boolean) =>
     `row-action inline-flex items-center justify-center ${sizeClass} rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -38,7 +40,7 @@ export function RatingButtons({
         title={t("rateUp")}
         className={buttonClass(active === 1)}
       >
-        👍
+        <ThumbUp className={iconClass} />
       </button>
       <button
         type="button"
@@ -49,7 +51,7 @@ export function RatingButtons({
         title={t("rateDown")}
         className={buttonClass(active === -1)}
       >
-        👎
+        <ThumbDown className={iconClass} />
       </button>
     </div>
   );

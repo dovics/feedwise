@@ -6,6 +6,17 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { UserMenu } from "@/components/UserMenu";
+import {
+  Check,
+  Close,
+  Funnel,
+  Pencil,
+  Plus,
+  Refresh,
+  Slash,
+  Trash,
+  XCircle,
+} from "@/components/icons";
 
 /** Shape of `details` in POST /api/feeds/opml/import responses. */
 type ImportDetails =
@@ -745,8 +756,9 @@ export default function SettingsPage() {
               <button
                 onClick={() => setError("")}
                 className="text-sm text-danger hover:opacity-80"
+                aria-label={t('common.close')}
               >
-                ✕
+                <Close className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -766,8 +778,9 @@ export default function SettingsPage() {
               <button
                 onClick={() => setNotice("")}
                 className={`text-sm ${noticeIsError ? "text-warning hover:opacity-80" : "text-success hover:opacity-80"}`}
+                aria-label={t('common.close')}
               >
-                ✕
+                <Close className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -837,8 +850,9 @@ export default function SettingsPage() {
                 <button
                   onClick={closeAddFeed}
                   className="text-theme-secondary hover:text-theme-primary transition-colors"
+                  aria-label={t('common.close')}
                 >
-                  ✕
+                  <Close className="h-5 w-5" />
                 </button>
               </div>
 
@@ -960,15 +974,18 @@ export default function SettingsPage() {
                         导入完成
                       </h4>
                       <div className="space-y-1">
-                        <p className="text-sm text-success">
-                          ✓ 成功导入: {importResult.imported} 个
+                        <p className="flex items-center gap-1.5 text-sm text-success">
+                          <Check className="h-4 w-4 shrink-0" />
+                          成功导入: {importResult.imported} 个
                         </p>
-                        <p className="text-sm text-success">
-                          ⊘ 跳过已存在: {importResult.skipped} 个
+                        <p className="flex items-center gap-1.5 text-sm text-success">
+                          <Slash className="h-4 w-4 shrink-0" />
+                          跳过已存在: {importResult.skipped} 个
                         </p>
                         {importResult.failed > 0 && (
-                          <p className="text-sm text-danger">
-                            ✗ 失败: {importResult.failed} 个
+                          <p className="flex items-center gap-1.5 text-sm text-danger">
+                            <XCircle className="h-4 w-4 shrink-0" />
+                            失败: {importResult.failed} 个
                           </p>
                         )}
                       </div>
@@ -1234,8 +1251,12 @@ export default function SettingsPage() {
                                   )}
                                 </div>
                                 {feed.titleFilter && (
-                                  <span className="text-xs text-accent" title={`标题过滤器: ${feed.titleFilter}`}>
-                                    🔧 已过滤
+                                  <span
+                                    className="inline-flex items-center gap-1 text-xs text-accent"
+                                    title={`标题过滤器: ${feed.titleFilter}`}
+                                  >
+                                    <Funnel className="h-3.5 w-3.5" />
+                                    已过滤
                                   </span>
                                 )}
                                 <span className="text-sm text-theme-secondary">
@@ -1304,10 +1325,11 @@ export default function SettingsPage() {
                                 <button
                                   onClick={() => openEdit(feed)}
                                   className="tap-target inline-flex items-center justify-center text-accent hover:bg-theme-hover rounded-md transition-colors"
-                                  title="编辑"
+                                  title={t('common.edit')}
+                                  aria-label={`${t('common.edit')} ${feed.title}`}
                                   disabled={batchEditMode}
                                 >
-                                  ✏️
+                                  <Pencil className="h-4 w-4" />
                                 </button>
                                 <button
                                   onClick={() => {
@@ -1316,25 +1338,36 @@ export default function SettingsPage() {
                                   }}
                                   className="tap-target inline-flex items-center justify-center text-success hover:bg-theme-hover rounded-md transition-colors"
                                   title={tSettings('feeds.addTags')}
+                                  aria-label={`${tSettings('feeds.addTags')} ${feed.title}`}
                                   disabled={batchEditMode}
                                 >
-                                  +
+                                  <Plus className="h-4 w-4" />
                                 </button>
                                 <button
                                   onClick={() => refreshFeed(feed.id)}
                                   disabled={refreshing.has(feed.id)}
                                   className="tap-target inline-flex items-center justify-center text-info hover:bg-theme-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   title={tSettings('feeds.refresh')}
+                                  aria-label={`${tSettings('feeds.refresh')} ${feed.title}`}
+                                  aria-busy={refreshing.has(feed.id)}
                                 >
-                                  {refreshing.has(feed.id) ? "⟳" : "↻"}
+                                  <Refresh
+                                    className={`h-4 w-4 ${
+                                      refreshing.has(feed.id)
+                                        ? "animate-spin motion-reduce:animate-none"
+                                        : ""
+                                    }`}
+                                  />
                                 </button>
                                 <button
                                   onClick={() => deleteFeed(feed.id)}
                                   disabled={deleting.has(feed.id)}
                                   className="tap-target inline-flex items-center justify-center text-danger hover:bg-theme-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   title={tSettings('feeds.delete')}
+                                  aria-label={`${tSettings('feeds.delete')} ${feed.title}`}
+                                  aria-busy={deleting.has(feed.id)}
                                 >
-                                  {deleting.has(feed.id) ? "..." : "🗑"}
+                                  <Trash className="h-4 w-4" />
                                 </button>
                               </>
                             )}

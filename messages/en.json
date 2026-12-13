@@ -11,7 +11,8 @@
     "add": "Add",
     "submit": "Submit",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "close": "Close"
   },
   "nav": {
     "title": "FeedWise",
@@ -285,7 +286,7 @@
     "settingsNetworkError": "Network error. Please try again.",
     "from": "From: {feed}",
     "publishedAt": "Published: {date}",
-    "viewOriginal": "View original →",
+    "viewOriginal": "View original",
     "previous": "Previous",
     "next": "Next",
     "articleNav": "Article navigation",
@@ -329,7 +330,7 @@
     "subtitle": "Read any day's summary by date",
     "loading": "Loading...",
     "empty": "No past summaries yet. Once a daily summary is generated it will be listed here by date.",
-    "backToHome": "← Back to Home",
+    "backToHome": "Back to Home",
     "listLabel": "Summary list",
     "loadMore": "Load older summaries",
     "loadingMore": "Loading...",

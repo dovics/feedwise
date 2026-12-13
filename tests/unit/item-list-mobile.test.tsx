@@ -121,7 +121,11 @@ describe("ItemList on small screens", () => {
 
     const menu = screen.getByRole("menu");
     const entries = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+    // Open-original and mark-as-read moved off the row into this menu: three
+    // 44px targets beside the title left a 375px screen with 143px of title.
     expect(entries.map((entry) => entry.getAttribute("aria-label"))).toEqual([
+      "Open original article: Rust 1.90 (opens in new tab)",
+      "Mark Rust 1.90 as read",
       "Like",
       "Dislike",
       "Save for later",
@@ -174,7 +178,9 @@ describe("ItemList on small screens", () => {
     expect(onRateItem).toHaveBeenCalledWith("i1", null);
   });
 
-  it("omits the menu when the row has no rate or bookmark handler", () => {
+  it("still offers open-original and mark-as-read when the row has no rate or bookmark handler", () => {
+    // The phone row has no other action buttons, so the menu is not optional
+    // even on the recommended list: it carries the two primary actions.
     render(
       <ItemList
         items={[item]}
@@ -184,6 +190,33 @@ describe("ItemList on small screens", () => {
         onMarkAsRead={() => {}}
       />,
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const entries = Array.from(screen.getByRole("menu").querySelectorAll('[role="menuitem"]'));
+    expect(entries.map((entry) => entry.getAttribute("aria-label"))).toEqual([
+      "Open original article: Rust 1.90 (opens in new tab)",
+      "Mark Rust 1.90 as read",
+    ]);
+    expect(screen.queryByRole("menuitem", { name: "Like" })).toBeNull();
+  });
+
+  it("hides the inline open and read controls below sm, keeping them from sm up", () => {
+    const { container } = renderList();
+    const open = container.querySelector("[data-row-action='open']");
+    const read = container.querySelector("[data-row-action='read']");
+    // Phone: the menu owns both; desktop: the row keeps its icon pair.
+    expect(open?.className).toContain("hidden");
+    expect(open?.className).toContain("sm:inline-flex");
+    expect(read?.className).toContain("hidden");
+    expect(read?.className).toContain("sm:inline-flex");
+  });
+
+  it("does not render the menu when the item has no link and no unread state", () => {
+    renderList({
+      items: [{ ...(item as object), link: null, read: true }],
+      onRateItem: undefined,
+      onBookmarkItem: undefined,
+    });
 
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
@@ -271,9 +304,54 @@ describe("ItemList mark-read-above", () => {
 
     const buttons = Array.from(container.querySelectorAll("[data-mark-read-above]"));
     expect(buttons).toHaveLength(2);
-    // The first row has nothing above it: no button at all.
+    // The first row has nothing above it: no button, only a spacer that holds
+    // the column so its action cluster lines up with the rows below.
     expect(buttons[0].getAttribute("aria-label")).toBe("Mark 1 above as read");
     expect(buttons[1].getAttribute("aria-label")).toBe("Mark 2 above as read");
+  });
+
+  it("reserves the mark-above slot on rows with nothing above, so the action columns line up", () => {
+    const { container } = render(
+      <ItemList
+        items={[unread("i1"), unread("i2"), unread("i3")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onMarkReadAbove={vi.fn()}
+      />,
+    );
+
+    const rows = Array.from(container.querySelectorAll("article"));
+    // Row 0 has the spacer; rows 1 and 2 have the real button.
+    expect(rows[0].querySelector("[data-mark-read-above-spacer]")).not.toBeNull();
+    expect(rows[0].querySelector("[data-mark-read-above]")).toBeNull();
+    expect(rows[1].querySelector("[data-mark-read-above-spacer]")).toBeNull();
+
+    const spacer = rows[0].querySelector("[data-mark-read-above-spacer]") as HTMLElement;
+    const button = rows[1].querySelector("[data-mark-read-above]") as HTMLElement;
+    // Same width token, same responsive visibility; the spacer just stays
+    // invisible and out of the tab order.
+    expect(spacer.className).toContain("row-action");
+    expect(spacer.className).toContain("hidden");
+    expect(spacer.className).toContain("sm:inline-flex");
+    expect(spacer.getAttribute("aria-hidden")).toBe("true");
+    expect(button.className).toContain("row-action");
+    expect(button.className).toContain("sm:inline-flex");
+  });
+
+  it("adds no spacer when there is no mark-above handler to align with", () => {
+    const { container } = render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+      />,
+    );
+
+    expect(container.querySelector("[data-mark-read-above-spacer]")).toBeNull();
   });
 
   it("hides the desktop icon until the row is hovered or focused", () => {

@@ -27,7 +27,7 @@ function renderList(feeds: unknown[]) {
 describe("FeedList", () => {
   it("marks the selected row with a terminal marker and selection background", () => {
     const { container } = renderList([feed]);
-    expect(container.querySelector("[data-feed-marker]")?.textContent).toBe("▸");
+    expect(container.querySelector("[data-feed-marker] svg")).not.toBeNull();
     expect(screen.getByRole("button", { name: "View items from Blog" }).className).toContain("bg-[var(--theme-selection)]");
   });
 

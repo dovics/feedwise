@@ -121,7 +121,7 @@ Stage 3 的硬约束：**R1 的白名单清洗器是 R7 的依赖**，R7 存的�
 |---|---|---|
 | R1+R7 | 正文白名单渲染 + 全文抓取 | 白名单保留 p/h/ul/ol/li/img/a/pre/code/blockquote/table，剔除 `javascript:` 与 `on*`，配恶意样本单测；新增 `Item.content` / `contentStatus` / `contentAttempts` / `contentFetchedAt`；`lib/sync/content-queue.ts` 按 embedding 队列骨架实现；阅读页优先渲染 `content`，为空回落 `description`；每源保留上限（接上 `max_items_per_feed`，默认 300） |
 | R2 | 阅读页 i18n + 连续阅读 | 「来自 / 发布时间 / 在原网站查看」进 `messages/*.json`；按当前排序支持 ‹ › 与 j/k，读完自动前进 |
-| R3 | 收藏 / 稍后读 | `Item` 增独立 `bookmarked` 字段（不复用 👍 语义，避免污染偏好向量）；列表与阅读页一键切换；侧栏「收藏」入口 |
+| R3 | 收藏 / 稍后读 | `Item` 增独立 `bookmarked` 字段（不复用点赞语义，避免污染偏好向量）；列表与阅读页一键切换；侧栏「收藏」入口 |
 | R4 | 未读数 | 每源、每标签未读数；标题显示总未读；标记已读后即时更新 |
 
 ### Stage 4：阅读体验（下）+ 收尾
