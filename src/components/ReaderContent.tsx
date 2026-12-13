@@ -2,6 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { ThemeSettings } from "@/types/reader";
+import { ChevronLeft, ChevronRight, ExternalLink } from "@/components/icons";
 
 /** Where the reader currently sits in the list it was opened from. */
 export interface ReaderNavigation {
@@ -54,6 +55,12 @@ export function ReaderContent({
     hour: "2-digit",
     minute: "2-digit"
   });
+
+  // `currentColor` resolves against the nearest declared colour. The article
+  // shell paints its own text colour inline, and the app theme's accent can be
+  // a different hue from the reading palette, so icons in the header are
+  // pinned to `settings.textColor` just like the text beside them.
+  const iconColor = { color: settings.textColor } as const;
 
   return (
     <article
@@ -108,10 +115,11 @@ export function ReaderContent({
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="tap-target inline-flex items-center text-sm opacity-70 hover:opacity-100 transition-opacity underline"
-            style={{ fontFamily: settings.fontFamily }}
+            className="tap-target inline-flex items-center gap-1.5 text-sm opacity-70 hover:opacity-100 transition-opacity underline"
+            style={{ fontFamily: settings.fontFamily, ...iconColor }}
           >
             {t("viewOriginal")}
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           </a>
         )}
       </header>
@@ -206,7 +214,7 @@ function ReaderNav({ navigation, settings, labels, position }: ReaderNavProps) {
         style={buttonStyle}
         className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm opacity-80 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
-        <span aria-hidden="true">‹</span>
+        <ChevronLeft className="h-4 w-4 shrink-0" />
         {labels.previous}
       </button>
       <button
@@ -220,7 +228,7 @@ function ReaderNav({ navigation, settings, labels, position }: ReaderNavProps) {
         className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm opacity-80 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         {labels.next}
-        <span aria-hidden="true">›</span>
+        <ChevronRight className="h-4 w-4 shrink-0" />
       </button>
     </nav>
   );

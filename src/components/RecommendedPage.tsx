@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { UserMenu } from "@/components/UserMenu";
+import { ArrowLeft } from "@/components/icons";
 import { Sidebar } from "@/components/Sidebar";
 import { ItemList } from "@/components/ItemList";
 import { useBookmarkToggle } from "@/lib/client/bookmark";
@@ -184,9 +185,10 @@ export function RecommendedPage() {
             </h1>
             <Link
               href="/"
-              className="text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 py-1.5 transition-colors focus-ring"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 py-1.5 transition-colors focus-ring"
             >
-              ← {t("nav.home")}
+              <ArrowLeft className="h-4 w-4" />
+              {t("nav.home")}
             </Link>
           </div>
           <UserMenu />

@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { UserMenu } from "@/components/UserMenu";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "@/components/icons";
 import { SummaryContent } from "@/components/DailySummary";
 import { useThemeSettings } from "@/components/ThemeProvider";
 import { formatSummaryDateLabel } from "@/lib/summary-date";
@@ -201,8 +202,9 @@ export function SummariesPage() {
             </h1>
             <Link
               href="/"
-              className="control inline-flex items-center text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 transition-colors focus-ring"
+              className="control inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:bg-accent/10 rounded-md px-3 transition-colors focus-ring"
             >
+              <ArrowLeft className="h-4 w-4" />
               {t("backToHome")}
             </Link>
           </div>
@@ -224,8 +226,9 @@ export function SummariesPage() {
               <p className="text-theme-secondary">{t("empty")}</p>
               <Link
                 href="/"
-                className="inline-block mt-4 text-sm font-medium text-accent hover:underline"
+                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
               >
+                <ArrowLeft className="h-4 w-4" />
                 {t("backToHome")}
               </Link>
             </div>
@@ -313,7 +316,7 @@ export function SummariesPage() {
                             aria-label={t("next")}
                             className="control-sm inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                           >
-                            ←
+                            <ChevronLeft className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
@@ -323,7 +326,7 @@ export function SummariesPage() {
                             aria-label={t("previous")}
                             className="control-sm inline-flex items-center justify-center rounded-md text-theme-secondary hover:bg-theme-surface/50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                           >
-                            →
+                            <ChevronRight className="h-4 w-4" />
                           </button>
                         </div>
                       </div>

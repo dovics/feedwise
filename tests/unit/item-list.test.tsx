@@ -23,7 +23,7 @@ describe("ItemList", () => {
     const marker = container.querySelector("[data-unread-marker]");
     expect(marker).not.toBeNull();
     expect(marker?.getAttribute("aria-hidden")).toBe("true");
-    expect(marker?.textContent).toBe("›");
+    expect(marker?.querySelector("svg")).not.toBeNull();
   });
 
   it("renders no marker for an already-read item", () => {

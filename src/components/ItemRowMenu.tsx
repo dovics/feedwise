@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { ArrowUp, Check, ExternalLink, Star, ThumbDown, ThumbUp } from "@/components/icons";
 
 interface ItemRowMenuProps {
   rating?: 1 | -1 | null;
@@ -17,19 +18,31 @@ interface ItemRowMenuProps {
   onMarkReadAbove?: () => void;
   /** The row's mark-above request is in flight: keep the menu entry disabled. */
   markingReadAbove?: boolean;
+  /** The article's original URL. Rendered as a real link when present. */
+  originalHref?: string | null;
+  /** Click hook for that link, so the caller can report the event. */
+  onOpenOriginal?: () => void;
+  /**
+   * The row is still unread, so the menu offers "mark as read". The inline
+   * tick is desktop-only; on a phone this menu is the only place to reach it.
+   */
+  onMarkRead?: () => void;
+  /** Where the article lives, for the menu entry's accessible name. */
+  itemTitle?: string;
 }
 
 /**
- * The "more" menu that replaces the inline rating and bookmark buttons below
- * the `sm` breakpoint. A 375px-wide row cannot fit an original link, a
- * bookmark toggle, two emoji ratings and a read tick without shrinking every
- * hit area below the 44px touch minimum, so the two less-used actions move
- * behind one 44px trigger.
+ * The "more" menu that replaces the whole action cluster below the `sm`
+ * breakpoint.
+ *
+ * A 375px row cannot host four 44px targets (open, read, bookmark/rating,
+ * more) without leaving the title about two words of width. So the phone row
+ * keeps a single 44px trigger and every action lives here: open original,
+ * mark as read, bookmark, rating and "mark above read". The title then gets
+ * the full row width, which is what the list is for.
  *
  * `sm` and wider never sees this component: the caller hides it and keeps the
- * inline controls, which is the desktop layout that already worked. The
- * "mark above read" action is the mirror image — desktop shows a hover icon,
- * this menu is the only place a phone can reach it.
+ * inline controls, which is the desktop layout that already worked.
  */
 export function ItemRowMenu({
   rating = null,
@@ -39,9 +52,20 @@ export function ItemRowMenu({
   unreadAbove = 0,
   onMarkReadAbove,
   markingReadAbove = false,
+  originalHref,
+  onOpenOriginal,
+  onMarkRead,
+  itemTitle,
 }: ItemRowMenuProps) {
   const t = useTranslations("home.items");
   const [open, setOpen] = useState(false);
+  /**
+   * The menu has five 44px entries (~230px), so under a row in the bottom third
+   * of the viewport it would run off screen. Decided on open from the trigger's
+   * position — the panel's own height is not needed for that and measuring it
+   * would mean a second render on every open.
+   */
+  const [flipUp, setFlipUp] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Close on outside tap and on Escape, the same two exits every other
@@ -70,7 +94,7 @@ export function ItemRowMenu({
 
   const showMarkAbove = Boolean(onMarkReadAbove) && unreadAbove > 0;
 
-  if (!onRate && !onBookmark && !showMarkAbove) {
+  if (!onRate && !onBookmark && !showMarkAbove && !originalHref && !onMarkRead) {
     return null;
   }
 
@@ -86,7 +110,13 @@ export function ItemRowMenu({
       <button
         type="button"
         data-row-actions-menu-trigger
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) {
+            const rect = containerRef.current?.getBoundingClientRect();
+            setFlipUp(Boolean(rect && rect.top > window.innerHeight / 2));
+          }
+          setOpen((value) => !value);
+        }}
         aria-label={t("moreActions")}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -104,8 +134,46 @@ export function ItemRowMenu({
         <div
           role="menu"
           aria-label={t("moreActions")}
-          className="absolute right-0 top-full z-30 mt-1 min-w-40 overflow-hidden rounded-md border border-theme bg-theme-surface py-1 shadow-theme"
+          className={`absolute right-0 z-30 min-w-40 overflow-hidden rounded-md border border-theme bg-theme-surface py-1 shadow-theme ${
+            flipUp ? "bottom-full mb-1" : "top-full mt-1"
+          }`}
         >
+          {originalHref && (
+            // A real anchor, not a button: long-press / open-in-new-tab keep
+            // working on a phone.
+            <a
+              role="menuitem"
+              data-menu-open-original
+              href={originalHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open original article: ${itemTitle ?? ""} (opens in new tab)`}
+              onClick={() => {
+                onOpenOriginal?.();
+                setOpen(false);
+              }}
+              className={itemClass(false)}
+            >
+              <ExternalLink className="h-4 w-4 shrink-0" />
+              <span>{t("openOriginal")}</span>
+            </a>
+          )}
+          {onMarkRead && (
+            <button
+              type="button"
+              role="menuitem"
+              data-menu-mark-read
+              aria-label={`Mark ${itemTitle ?? ""} as read`}
+              onClick={() => {
+                onMarkRead();
+                setOpen(false);
+              }}
+              className={itemClass(false)}
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              <span>{t("markAsRead")}</span>
+            </button>
+          )}
           {onRate && (
             <>
               <button
@@ -119,7 +187,7 @@ export function ItemRowMenu({
                 }}
                 className={itemClass(rating === 1)}
               >
-                <span aria-hidden="true">👍</span>
+                <ThumbUp className="h-4 w-4 shrink-0" />
                 <span>{t("rateUp")}</span>
               </button>
               <button
@@ -133,7 +201,7 @@ export function ItemRowMenu({
                 }}
                 className={itemClass(rating === -1)}
               >
-                <span aria-hidden="true">👎</span>
+                <ThumbDown className="h-4 w-4 shrink-0" />
                 <span>{t("rateDown")}</span>
               </button>
             </>
@@ -150,7 +218,7 @@ export function ItemRowMenu({
               }}
               className={itemClass(bookmarked)}
             >
-              <span aria-hidden="true">{bookmarked ? "★" : "☆"}</span>
+              <Star className="h-4 w-4 shrink-0" filled={bookmarked} />
               <span>{bookmarked ? t("bookmarkRemove") : t("bookmark")}</span>
             </button>
           )}
@@ -174,7 +242,7 @@ export function ItemRowMenu({
               }}
               className={`${itemClass(false)} disabled:opacity-50 disabled:cursor-not-allowed`}
             >
-              <span aria-hidden="true">↑</span>
+              <ArrowUp className="h-4 w-4 shrink-0" />
               <span>
                 {markingReadAbove
                   ? t("readingAbove")

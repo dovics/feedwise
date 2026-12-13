@@ -11,7 +11,8 @@
     "add": "添加",
     "submit": "提交",
     "showPassword": "显示密码",
-    "hidePassword": "隐藏密码"
+    "hidePassword": "隐藏密码",
+    "close": "关闭"
   },
   "nav": {
     "title": "FeedWise",
@@ -285,7 +286,7 @@
     "settingsNetworkError": "网络错误，请重试",
     "from": "来自: {feed}",
     "publishedAt": "发布时间: {date}",
-    "viewOriginal": "在原网站查看 →",
+    "viewOriginal": "在原网站查看",
     "previous": "上一篇",
     "next": "下一篇",
     "articleNav": "文章导航",
@@ -329,7 +330,7 @@
     "subtitle": "按日期回看每一天的摘要",
     "loading": "加载中...",
     "empty": "还没有历史日报。生成第一篇日报后，这里会按天列出来。",
-    "backToHome": "← 返回首页",
+    "backToHome": "返回首页",
     "listLabel": "日报列表",
     "loadMore": "加载更早的日报",
     "loadingMore": "加载中...",

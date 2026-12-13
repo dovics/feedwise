@@ -872,7 +872,14 @@ export function HomePage() {
             </button>
             <h1 className="text-xl sm:text-2xl font-bold text-theme-primary text-wrap-balance truncate">
               {t('nav.title')}
-              <span aria-hidden="true" className="text-accent">▌</span>
+              {/* Terminal block cursor: drawn with a box, not the `▌` glyph —
+                  Block Elements render at different weights per platform and
+                  cannot be sized against the font. */}
+              <span
+                aria-hidden="true"
+                data-block-cursor
+                className="ml-0.5 inline-block h-[0.9em] w-[0.45em] translate-y-[0.08em] bg-accent"
+              />
             </h1>
             <Link
               href="/recommended"

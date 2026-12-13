@@ -6,6 +6,7 @@ import { AddFeedForm } from "@/components/AddFeedForm";
 import { TagFilter } from "@/components/TagFilter";
 import { FeedList } from "@/components/FeedList";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Star } from "@/components/icons";
 import { Feed } from "@/types/feed";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -310,7 +311,7 @@ export function Sidebar({
               : "bg-theme-surface border border-theme hover:bg-theme-surface/50 text-theme-primary"
           }`}
         >
-          <span aria-hidden="true" className="mr-1.5">★</span>
+          <Star className="mr-1.5 h-4 w-4 shrink-0" filled />
           {tHome('feeds.bookmarks')}
         </button>
       )}

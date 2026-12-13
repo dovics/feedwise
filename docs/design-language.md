@@ -109,7 +109,45 @@ HYPE-78 之前，每个组件各自写 `px-3 text-sm`，桌面端控件高度落
 - 仅 hover 可见的元素必须同时支持 `group-focus-within` 与 `focus-visible`，
   否则键盘用户看不到它。
 
-## 8. 新增控件的检查清单
+## 8. 图标
+
+**硬规则：界面里的图标一律用 `src/components/icons.tsx` 里的内联 SVG；禁止 emoji 与字体符号（含 ★ ☆ ✕ ✓ → ← ‹ › ▸ ↑ 这类）。**
+
+为什么不能用字体符号：
+
+- **渲染不可控**：点赞图标、星标、叉号这类字符由系统字体绘制，iOS / Android / Windows 字形不同，同一行里基线高度也对不齐。
+- **不继承 `currentColor`**：emoji 自带调色板（点赞手势永远是系统橙），换主题、`aria-pressed` 激活态、`text-danger` 全都改变不了它。
+- **无法参与主题**：`--theme-*` 只管 CSS 颜色；字体符号是位图或彩色字形，进不了配色系统。
+- **尺寸与对齐**：字体符号只能靠 `text-*` 调大小，行高会跟着变；SVG 由 `className` 给 `h-* w-*`，与 `BookmarkButton` 现有写法一致。
+
+约定：
+
+1. 新增图标先加到 `src/components/icons.tsx`，`viewBox="0 0 24 24"`、`fill="none"`、`stroke="currentColor"`、`strokeWidth={2}`、`strokeLinecap/Linejoin="round"`，并带 `aria-hidden="true"`；语义由外层按钮的 `aria-label` 承担。
+2. 尺寸交给调用方：`h-3.5 w-3.5`（元信息）、`h-4 w-4`（控件内，默认）、`h-5 w-5`（大按钮）。
+3. "已收藏"这类状态用同一个图标的 `filled` 变体（`<Star filled />`），不要换字符。
+4. 加载态用同一个图标 + `animate-spin motion-reduce:animate-none`，靠 `aria-busy` 表达在飞，不用两个字形切状态。
+5. 不引入 `lucide-react` / `react-icons`：仓库里已有手写 SVG（`BookmarkButton`、`ItemRowMenu`、`FeedList` 的失败图标），加依赖只为十几个 path 不划算。
+6. `tests/unit/no-emoji.test.ts` 会扫 `src/` 与 `messages/`（剥离注释后），命中 emoji 或上述符号即失败。确实要保留的（如文档箭头）只能出现在注释里。
+
+文案里也不带箭头：`messages/*.json` 的 `viewOriginal` / `backToHome` 只留文字，箭头交给相邻的 `ExternalLink` / `ArrowLeft`。
+
+只有一种"符号"允许不是 SVG：导航标题后那个终端块光标（`HomePage` 的 `data-block-cursor`）。它用一个 `inline-block` 方块画出来，不是 `▌` 字形，理由同上——Block Elements 在不同平台字重差得很多，也没法按字体尺寸对齐。
+
+## 9. 手机列表行的滑动操作
+
+`< 40rem` 的列表行可以左滑露出操作栏（`ItemRowSwipe` + `lib/client/row-swipe.ts`）：
+
+- **只允许左滑。** 右滑与侧栏抽屉的边沿手势冲突，而且这一组按钮本来就在行尾。
+- **滑动是捷径，不是唯一入口。** `⋯` 菜单里保留同一组动作：纯手势操作违反 WCAG 2.5.1（单指针替代），键盘和读屏用户也根本没机会"发现"它。
+- **阈值与回弹在 `lib/client/row-swipe.ts`，不在组件里。** 竖向占优的手势一律交还给页面滚动，这是列表能正常上下滑的关键；横向 48px 才算数，超过 168px（三个 56px 按钮）会橡皮筋回弹，不会拖出空白。
+- **操作格是铺满行高的色块**，三格紧贴、只用 1px 细分隔线断开，滑动时读起来是一块滑出的面板而不是三个零散按钮。
+- **同一时刻只开一行。** 两行同时展开看起来像表格错位，第二次基本都是误触。
+- **展开态吞掉下一次点击**，用于关闭操作栏；滑动结束后 350ms 内浏览器合成的 click 也被吞掉，避免"想滑动却点开了文章"。
+- **操作栏在关闭时 `inert` + `aria-hidden`**，不可聚焦、不被朗读。
+- 颜色用 `bg-accent` / `bg-success-fill` / `bg-theme-surface` + `text-on-*`，与主题联动；行本身的"已读变暗"只作用于滑动层，不作用于操作栏。
+- `sm` 以上操作栏隐藏、滑动层不位移（`sm:translate-x-0`），桌面布局不受影响。
+
+## 10. 新增控件的检查清单
 
 1. 高度：从 `.control-sm` / `.control` / `.control-lg` 里选一档，不写 `py-*` / 固定 px。
 2. 字号：`text-sm`（控件内）或 `text-xs`（元信息），不新增字号。
@@ -117,8 +155,10 @@ HYPE-78 之前，每个组件各自写 `px-3 text-sm`，桌面端控件高度落
 4. 触控：窄屏是否由 `.control-*` 或全局 44px 兜底覆盖；图标按钮是否 ≥ 32px。
 5. 层级：是主操作（常显）还是次级操作（hover / 菜单）。
 6. 文案：`messages/zh.json` 与 `messages/en.json` 同时补齐，数量类文案带占位符。
+7. 图标：从 `src/components/icons.tsx` 取，不写 emoji / 字体符号（§8）。
+8. 手势：手机上的滑动只是捷径，同一动作必须在按钮 / 菜单里有非手势入口（§9）。
 
-## 9. 品牌图标
+## 11. 品牌图标
 
 图形是 RSS 双弧 + 上指三角（三角即「赞」的抽象），完整推导与备选方案见
 `docs/superpowers/specs/2026-12-10-brand-icon-design.md`（该目录不入库，口径以下面为准）。

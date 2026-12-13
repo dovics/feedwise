@@ -2,15 +2,15 @@
 
 > A modern, intelligent RSS reader with AI-powered categorization
 
-## ✨ Highlights
+## Highlights
 
-- **🤖 AI-Powered Organization** – Automatically categorize your feeds using intelligent analysis
-- **🎨 Beautiful Interface** – Clean, distraction-free reading experience with dark/light themes
-- **⚡ Smart Syncing** – Automatic content updates with deduplication
-- **🔐 Flexible Permissions** – Role-based access for individuals and teams
-- **📱 Anywhere Access** – Web-based reader available on any device
+- **AI-Powered Organization** – Automatically categorize your feeds using intelligent analysis
+- **Beautiful Interface** – Clean, distraction-free reading experience with dark/light themes
+- **Smart Syncing** – Automatic content updates with deduplication
+- **Flexible Permissions** – Role-based access for individuals and teams
+- **Anywhere Access** – Web-based reader available on any device
 
-## 🌟 Core Features
+## Core Features
 
 ### Intelligent Feed Management
 
@@ -39,7 +39,7 @@
 
 ### Advanced Features
 
-- Bookmarks ("save for later"), separate from the 👍/👎 rating signal
+- Bookmarks ("save for later"), separate from the thumbs up / thumbs down rating signal
 - Search over title + summary, backed by a generated `tsvector` (GIN) for
   Latin scripts and `pg_trgm` indexes for Chinese; recent searches are kept
   in the browser
@@ -48,11 +48,11 @@
 - Platform-wide configuration management
 - Built-in scheduler controls (start/stop/restart)
 
-## 🚀 Planned Features
+## Planned Features
 
 - [ ] Read/unread status tracking
 
-## 🐳 Background Worker & Deployment
+## Background Worker & Deployment
 
 Automatic syncing and AI scoring run in a long-lived worker process. In the
 Docker image, `supervisord` starts both the Next.js server (`web`) and the
@@ -160,6 +160,6 @@ A body under 200 visible characters counts as an extraction failure (navigation
 page, paywall stub). Items are retried up to 3 times, then marked `SKIPPED`.
 
 
-## 📄 License
+## License
 
 MIT
