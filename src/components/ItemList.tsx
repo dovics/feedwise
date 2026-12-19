@@ -108,9 +108,10 @@ export function ItemList({
             onOpenChange={(next) => setOpenRowId(next ? item.id : null)}
             // The row's padding lives on the sliding surface, so the rail and
             // the surface share one box and the reveal lines up exactly.
-            // Dimming belongs to the content, not the rail: the actions on a
-            // read row must stay legible.
-            className={`px-4 py-2.5 ${item.rating === -1 ? "opacity-50" : item.read ? "opacity-60" : ""}`}
+            // Dimming belongs to the content, not the surface: an `opacity-*`
+            // here would also fade the surface's own background and let the
+            // hidden swipe rail underneath bleed through a read row.
+            className="px-4 py-2.5"
             rail={
               <>
                 {/* The rail duplicates the primary actions as 56px cells —
@@ -165,7 +166,10 @@ export function ItemList({
               </>
             }
           >
-            <div className="flex-1 min-w-0">
+            <div
+              data-row-content
+              className={`flex-1 min-w-0 ${item.rating === -1 ? "opacity-50" : item.read ? "opacity-60" : ""}`}
+            >
               {/* The actions sit in the title's row at every width. The phone
                   difference is how *many* of them: open-original and mark-read
                   move into `ItemRowMenu`, so only the 44px trigger stays and the

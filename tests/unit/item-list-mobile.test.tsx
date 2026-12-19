@@ -459,3 +459,96 @@ describe("ItemList mark-read-above", () => {
     expect(entry).toHaveAttribute("aria-busy", "true");
   });
 });
+
+describe("phone row regressions", () => {
+  it("dims a read row without making its sliding surface transparent", () => {
+    // `opacity-*` on the sliding surface also fades the surface's own
+    // background, so the hidden swipe rail underneath bleeds through a read
+    // row. Read state must be expressed on the content, never on the layer
+    // that sits above the rail.
+    const { container } = render(
+      <ItemList
+        items={[{ ...(unread("i1") as object), read: true } as never]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+      />,
+    );
+
+    const surface = container.querySelector("[data-row-swipe-surface]") as HTMLElement;
+    expect(surface.className).not.toMatch(/\bopacity-(?:50|60)\b/);
+    // The content itself still dims.
+    const content = surface.querySelector("[data-row-content]") as HTMLElement;
+    expect(content.className).toContain("opacity-60");
+  });
+
+  it("renders the more menu in a portal so row overflow cannot clip it", () => {
+    render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onRateItem={vi.fn()}
+        onBookmarkItem={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[0]);
+    const menu = screen.getByRole("menu");
+    // The article clips its children (`overflow-hidden` bounds the swipe
+    // rail), and each sliding surface establishes its own stacking context.
+    // A menu left inside the article is clipped and overlapped by the row
+    // below; portalling it to <body> puts it above every row.
+    expect(menu.closest("article")).toBeNull();
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.className).toContain("fixed");
+    expect(menu.className).toContain("z-50");
+  });
+
+  it("keeps every menu entry, including mark-above-read, reachable on a phone", () => {
+    render(
+      <ItemList
+        items={[unread("i1"), unread("i2")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onRateItem={vi.fn()}
+        onBookmarkItem={vi.fn()}
+        onMarkReadAbove={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[1]);
+    const menu = screen.getByRole("menu");
+    expect(menu.querySelector("[data-mark-read-above-menu]")).not.toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Mark 1 above as read" })).toBeInTheDocument();
+    // The menu is no longer nested in the clipped row; all six entries are
+    // present in the portalled panel.
+    expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(6);
+  });
+
+  it("closes the portalled menu on an outside tap", () => {
+    render(
+      <ItemList
+        items={[unread("i1")]}
+        selectedFeedId={null}
+        feeds={[]}
+        onItemClick={() => {}}
+        onMarkAsRead={() => {}}
+        onRateItem={vi.fn()}
+        onBookmarkItem={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    // The trigger lives in the row, the panel in <body>; a tap on the trigger
+    // counts as outside the panel and closes it, as before.
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});

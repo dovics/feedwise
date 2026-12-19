@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { ArrowUp, Check, ExternalLink, Star, ThumbDown, ThumbUp } from "@/components/icons";
 
@@ -59,22 +60,62 @@ export function ItemRowMenu({
 }: ItemRowMenuProps) {
   const t = useTranslations("home.items");
   const [open, setOpen] = useState(false);
-  /**
-   * The menu has five 44px entries (~230px), so under a row in the bottom third
-   * of the viewport it would run off screen. Decided on open from the trigger's
-   * position — the panel's own height is not needed for that and measuring it
-   * would mean a second render on every open.
-   */
-  const [flipUp, setFlipUp] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // The panel is portalled to <body> and fixed-positioned against the trigger:
+  // the row clips its children (`overflow-hidden` bounds the swipe rail) and
+  // every sliding surface is its own stacking context, so an absolutely
+  // positioned panel would be cut off by its row and overlapped by the next.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const panel = menuRef.current;
+    const trigger = containerRef.current;
+    if (!panel || !trigger) return;
+
+    const place = () => {
+      const box = trigger.getBoundingClientRect();
+      const width = panel.offsetWidth;
+      const height = panel.offsetHeight;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      const margin = 8;
+      const gap = 4;
+
+      let top = box.bottom + gap;
+      if (top + height > viewportHeight - margin) {
+        top = Math.max(margin, box.top - height - gap);
+      }
+      const left = Math.min(
+        Math.max(margin, box.right - width),
+        Math.max(margin, viewportWidth - width - margin),
+      );
+
+      panel.style.top = `${top}px`;
+      panel.style.left = `${left}px`;
+    };
+
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
 
   // Close on outside tap and on Escape, the same two exits every other
-  // transient menu in the app uses (UserMenu).
+  // transient menu in the app uses (UserMenu). The panel is in <body>, so the
+  // check has to look at both the trigger wrapper and the panel itself.
   useEffect(() => {
     if (!open) return;
 
     const onPointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        !containerRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
         setOpen(false);
       }
     };
@@ -110,13 +151,7 @@ export function ItemRowMenu({
       <button
         type="button"
         data-row-actions-menu-trigger
-        onClick={() => {
-          if (!open) {
-            const rect = containerRef.current?.getBoundingClientRect();
-            setFlipUp(Boolean(rect && rect.top > window.innerHeight / 2));
-          }
-          setOpen((value) => !value);
-        }}
+        onClick={() => setOpen((value) => !value)}
         aria-label={t("moreActions")}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -130,128 +165,133 @@ export function ItemRowMenu({
         </svg>
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label={t("moreActions")}
-          className={`absolute right-0 z-30 min-w-40 overflow-hidden rounded-md border border-theme bg-theme-surface py-1 shadow-theme ${
-            flipUp ? "bottom-full mb-1" : "top-full mt-1"
-          }`}
-        >
-          {originalHref && (
-            // A real anchor, not a button: long-press / open-in-new-tab keep
-            // working on a phone.
-            <a
-              role="menuitem"
-              data-menu-open-original
-              href={originalHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open original article: ${itemTitle ?? ""} (opens in new tab)`}
-              onClick={() => {
-                onOpenOriginal?.();
-                setOpen(false);
-              }}
-              className={itemClass(false)}
-            >
-              <ExternalLink className="h-4 w-4 shrink-0" />
-              <span>{t("openOriginal")}</span>
-            </a>
-          )}
-          {onMarkRead && (
-            <button
-              type="button"
-              role="menuitem"
-              data-menu-mark-read
-              aria-label={`Mark ${itemTitle ?? ""} as read`}
-              onClick={() => {
-                onMarkRead();
-                setOpen(false);
-              }}
-              className={itemClass(false)}
-            >
-              <Check className="h-4 w-4 shrink-0" />
-              <span>{t("markAsRead")}</span>
-            </button>
-          )}
-          {onRate && (
-            <>
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={t("moreActions")}
+            // First paint before the layout effect above writes the real
+            // coordinates; immediately overwritten.
+            style={{ top: 0, left: 0 }}
+            className="fixed z-50 min-w-40 overflow-hidden rounded-md border border-theme bg-theme-surface py-1 shadow-theme"
+          >
+            {originalHref && (
+              // A real anchor, not a button: long-press / open-in-new-tab keep
+              // working on a phone.
+              <a
+                role="menuitem"
+                data-menu-open-original
+                href={originalHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open original article: ${itemTitle ?? ""} (opens in new tab)`}
+                onClick={() => {
+                  onOpenOriginal?.();
+                  setOpen(false);
+                }}
+                className={itemClass(false)}
+              >
+                <ExternalLink className="h-4 w-4 shrink-0" />
+                <span>{t("openOriginal")}</span>
+              </a>
+            )}
+            {onMarkRead && (
               <button
                 type="button"
                 role="menuitem"
-                aria-label={t("rateUp")}
-                aria-pressed={rating === 1}
+                data-menu-mark-read
+                aria-label={`Mark ${itemTitle ?? ""} as read`}
                 onClick={() => {
-                  onRate(rating === 1 ? null : 1);
+                  onMarkRead();
                   setOpen(false);
                 }}
-                className={itemClass(rating === 1)}
+                className={itemClass(false)}
               >
-                <ThumbUp className="h-4 w-4 shrink-0" />
-                <span>{t("rateUp")}</span>
+                <Check className="h-4 w-4 shrink-0" />
+                <span>{t("markAsRead")}</span>
               </button>
+            )}
+            {onRate && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={t("rateUp")}
+                  aria-pressed={rating === 1}
+                  onClick={() => {
+                    onRate(rating === 1 ? null : 1);
+                    setOpen(false);
+                  }}
+                  className={itemClass(rating === 1)}
+                >
+                  <ThumbUp className="h-4 w-4 shrink-0" />
+                  <span>{t("rateUp")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={t("rateDown")}
+                  aria-pressed={rating === -1}
+                  onClick={() => {
+                    onRate(rating === -1 ? null : -1);
+                    setOpen(false);
+                  }}
+                  className={itemClass(rating === -1)}
+                >
+                  <ThumbDown className="h-4 w-4 shrink-0" />
+                  <span>{t("rateDown")}</span>
+                </button>
+              </>
+            )}
+            {onBookmark && (
               <button
                 type="button"
                 role="menuitem"
-                aria-label={t("rateDown")}
-                aria-pressed={rating === -1}
+                aria-label={bookmarked ? t("bookmarkRemove") : t("bookmark")}
+                aria-pressed={bookmarked}
                 onClick={() => {
-                  onRate(rating === -1 ? null : -1);
+                  onBookmark(!bookmarked);
                   setOpen(false);
                 }}
-                className={itemClass(rating === -1)}
+                className={itemClass(bookmarked)}
               >
-                <ThumbDown className="h-4 w-4 shrink-0" />
-                <span>{t("rateDown")}</span>
+                <Star className="h-4 w-4 shrink-0" filled={bookmarked} />
+                <span>{bookmarked ? t("bookmarkRemove") : t("bookmark")}</span>
               </button>
-            </>
-          )}
-          {onBookmark && (
-            <button
-              type="button"
-              role="menuitem"
-              aria-label={bookmarked ? t("bookmarkRemove") : t("bookmark")}
-              aria-pressed={bookmarked}
-              onClick={() => {
-                onBookmark(!bookmarked);
-                setOpen(false);
-              }}
-              className={itemClass(bookmarked)}
-            >
-              <Star className="h-4 w-4 shrink-0" filled={bookmarked} />
-              <span>{bookmarked ? t("bookmarkRemove") : t("bookmark")}</span>
-            </button>
-          )}
-          {showMarkAbove && onMarkReadAbove && (
-            // The count is in the label, not a bare icon: on a phone this is
-            // the only chance to show what the tap will cover before it runs.
-            <button
-              type="button"
-              role="menuitem"
-              data-mark-read-above-menu
-                              aria-label={
-                    markingReadAbove
-                      ? t("readingAbove")
-                      : t("markReadAbove", { count: unreadAbove })
-                  }
-              disabled={markingReadAbove}
-              aria-busy={markingReadAbove}
-              onClick={() => {
-                onMarkReadAbove();
-                setOpen(false);
-              }}
-              className={`${itemClass(false)} disabled:opacity-50 disabled:cursor-not-allowed`}
-            >
-              <ArrowUp className="h-4 w-4 shrink-0" />
-              <span>
-                {markingReadAbove
-                  ? t("readingAbove")
-                  : t("markReadAbove", { count: unreadAbove })}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
+            )}
+            {showMarkAbove && onMarkReadAbove && (
+              // The count is in the label, not a bare icon: on a phone this is
+              // the only chance to show what the tap will cover before it runs.
+              <button
+                type="button"
+                role="menuitem"
+                data-mark-read-above-menu
+                aria-label={
+                  markingReadAbove
+                    ? t("readingAbove")
+                    : t("markReadAbove", { count: unreadAbove })
+                }
+                disabled={markingReadAbove}
+                aria-busy={markingReadAbove}
+                onClick={() => {
+                  onMarkReadAbove();
+                  setOpen(false);
+                }}
+                className={`${itemClass(false)} disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                <ArrowUp className="h-4 w-4 shrink-0" />
+                <span>
+                  {markingReadAbove
+                    ? t("readingAbove")
+                    : t("markReadAbove", { count: unreadAbove })}
+                </span>
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
