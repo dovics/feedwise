@@ -144,7 +144,8 @@ HYPE-78 之前，每个组件各自写 `px-3 text-sm`，桌面端控件高度落
 - **同一时刻只开一行。** 两行同时展开看起来像表格错位，第二次基本都是误触。
 - **展开态吞掉下一次点击**，用于关闭操作栏；滑动结束后 350ms 内浏览器合成的 click 也被吞掉，避免"想滑动却点开了文章"。
 - **操作栏在关闭时 `inert` + `aria-hidden`**，不可聚焦、不被朗读。
-- 颜色用 `bg-accent` / `bg-success-fill` / `bg-theme-surface` + `text-on-*`，与主题联动；行本身的"已读变暗"只作用于滑动层，不作用于操作栏。
+- 颜色用 `bg-accent` / `bg-success-fill` / `bg-theme-surface` + `text-on-*`，与主题联动；行本身的"已读变暗"只作用于内容层（`data-row-content`，即滑动层里的 `flex-1` 容器），不能写在滑动层上——`opacity-*` 会连滑动层自己的 `bg-theme-background` 一起变透明，把下面隐藏的操作栏透出来。操作栏本身始终保持不透明。
+- `⋯` 菜单经 portal 渲染到 `document.body` 并用 `fixed` 定位在触发按钮旁：行上的 `overflow-hidden` 和滑动层的层叠上下文会把行内绝对定位的菜单裁掉/盖住。
 - `sm` 以上操作栏隐藏、滑动层不位移（`sm:translate-x-0`），桌面布局不受影响。
 
 ## 10. 新增控件的检查清单
