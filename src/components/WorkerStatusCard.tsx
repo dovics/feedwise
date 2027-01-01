@@ -6,8 +6,10 @@ import {
   DEFAULT_WORKER_INTERVAL_MINUTES,
   evaluateWorkerHealth,
 } from "@/lib/worker-health";
+import { formatHealthTime, resolveSuccessAddress } from "@/lib/feed-health";
+import type { FeedHealthFields } from "@/types/feed";
 
-export interface WorkerStatusFeed {
+export interface WorkerStatusFeed extends FeedHealthFields {
   id: string;
   title: string | null;
   lastError: string | null;
@@ -267,24 +269,83 @@ export function WorkerStatusCard({
           <span className="text-sm text-theme-muted">{t("worker.none")}</span>
         ) : (
           <ul className="space-y-2">
-            {data.failingFeeds.map((feed) => (
-              <li
-                key={feed.id}
-                className="rounded-md bg-theme-subtle px-3 py-2"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium text-theme-primary truncate">
-                    {feed.title ?? feed.id}
-                  </span>
-                  <span className="shrink-0 text-xs font-medium text-red-600">
-                    {feed.consecutiveFailures}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-theme-secondary break-words">
-                  {feed.lastError ?? t("worker.none")}
-                </p>
-              </li>
-            ))}
+            {data.failingFeeds.map((feed) => {
+              const successAddress = resolveSuccessAddress({
+                url: feed.url ?? "",
+                fallbackUrls: feed.fallbackUrls ?? [],
+                lastSuccessUrl: feed.lastSuccessUrl,
+              });
+              const successLabel =
+                successAddress?.kind === "fallback"
+                  ? t("worker.usingFallback", { index: successAddress.index + 1 })
+                  : successAddress?.kind === "primary"
+                    ? t("worker.usingPrimary")
+                    : null;
+              return (
+                <li
+                  key={feed.id}
+                  className="rounded-md bg-theme-subtle px-3 py-2"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium text-theme-primary truncate">
+                      {feed.title ?? feed.id}
+                    </span>
+                    <span className="shrink-0 text-xs font-medium text-danger">
+                      {t("worker.failureCount", { count: feed.consecutiveFailures })}
+                    </span>
+                  </div>
+                  {feed.url && (
+                    <p className="mt-0.5 text-xs text-theme-muted break-all">
+                      {feed.url}
+                      {feed.fallbackUrls && feed.fallbackUrls.length > 0 && (
+                        <span className="ml-1 text-theme-muted">
+                          {t("worker.fallbackCount", { count: feed.fallbackUrls.length })}
+                        </span>
+                      )}
+                      {successLabel && (
+                        <span
+                          data-worker-feed-success-address
+                          className="ml-1 inline-flex rounded bg-warning-bg px-1.5 py-0.5 font-medium text-warning"
+                        >
+                          {successLabel}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-theme-secondary break-words">
+                    {feed.lastError ?? t("worker.none")}
+                  </p>
+                  <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-theme-muted">
+                    <div className="flex gap-1">
+                      <dt>{t("worker.lastFetchedAt")}</dt>
+                      <dd>
+                        {feed.lastFetchedAt
+                          ? formatHealthTime(feed.lastFetchedAt)
+                          : t("worker.none")}
+                      </dd>
+                    </div>
+                    {feed.lastAttemptAt && (
+                      <div className="flex gap-1">
+                        <dt>{t("worker.lastAttemptAt")}</dt>
+                        <dd>{formatHealthTime(feed.lastAttemptAt)}</dd>
+                      </div>
+                    )}
+                    {feed.lastErrorAt && (
+                      <div className="flex gap-1">
+                        <dt>{t("worker.lastErrorAt")}</dt>
+                        <dd>{formatHealthTime(feed.lastErrorAt)}</dd>
+                      </div>
+                    )}
+                    {feed.nextFetchAt && (
+                      <div className="flex gap-1">
+                        <dt>{t("worker.nextFetchAt")}</dt>
+                        <dd>{formatHealthTime(feed.nextFetchAt)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

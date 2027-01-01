@@ -20,6 +20,17 @@ export interface FetchFeedResult {
   lastModified?: string;
 }
 
+/** A non-success HTTP response; carries the status so callers can record it. */
+export class FeedHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message = `Feed request failed with status ${status}`) {
+    super(message);
+    this.name = "FeedHttpError";
+    this.status = status;
+  }
+}
+
 /**
  * Fetches a feed document, following redirects and sending conditional request
  * headers so an unchanged feed answers with a cheap `304`.
@@ -56,7 +67,7 @@ export async function fetchFeed(
   }
 
   if (!response.ok) {
-    throw new Error(`Feed request failed with status ${response.status}`);
+    throw new FeedHttpError(response.status);
   }
 
   return {

@@ -266,7 +266,8 @@ export function Sidebar({
     }
   }, [deleteConfirm, selectedFeedId, fetchFeeds, fetchTagCounts, onFeedSelect, tHome]);
 
-  // Refresh all feeds handler
+  // Refresh all feeds handler. The response carries per-feed outcomes so the
+  // error banner names the subscriptions that failed, not just "failed".
   const handleRefreshAllFeeds = useCallback(async () => {
     setRefreshingAll(true);
     try {
@@ -275,20 +276,37 @@ export function Sidebar({
       });
 
       if (res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          results?: Array<{
+            feedId: string;
+            title?: string | null;
+            ok: boolean;
+            error?: string;
+          }>;
+        } | null;
         await Promise.all([fetchFeeds(), fetchTagCounts()]);
         onItemsNeedRefresh();
+
+        const failed = (data?.results ?? []).filter((result) => !result.ok);
+        if (failed.length > 0) {
+          const names = failed
+            .map((result) => result.title || result.feedId)
+            .join(", ");
+          setError(tHome("feeds.refreshAllFailed", { feeds: names }));
+          setTimeout(() => setError(""), 5000);
+        }
       } else {
-        setError("刷新订阅源失败");
+        setError(tHome("feeds.refreshAllFailed", { feeds: tHome("errors.unknown") }));
         setTimeout(() => setError(""), 5000);
       }
     } catch (error) {
       console.error("Failed to refresh all feeds:", error);
-      setError("刷新订阅源失败");
+      setError(tHome("feeds.refreshAllFailed", { feeds: tHome("errors.network") }));
       setTimeout(() => setError(""), 5000);
     } finally {
       setRefreshingAll(false);
     }
-  }, [fetchFeeds, fetchTagCounts, onItemsNeedRefresh]);
+  }, [fetchFeeds, fetchTagCounts, onItemsNeedRefresh, tHome]);
 
   return (
     <div className="h-full overflow-y-auto lg:overflow-visible p-0">

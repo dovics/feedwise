@@ -1,12 +1,14 @@
-import Parser from "rss-parser";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashContent, pickDedupKey } from "@/lib/scoring/content";
 import { markNeedsRescoreMany } from "@/lib/scoring/dirty";
 import { getSyncConfig, type SyncConfig } from "./config";
-import { fetchFeed } from "./fetch-feed";
-
-const parser = new Parser();
+import {
+  fetchFeedWithFallbacks,
+  type CandidateAttempt,
+  type ParsedItem,
+} from "./feed-candidates";
+import type { FeedErrorDetailEntry } from "@/types/feed";
 
 /** Priority assigned to freshly published items under cold start (7.5). */
 const COLD_START_PRIORITY = 0.575;
@@ -14,21 +16,6 @@ const COLD_START_PRIORITY = 0.575;
 const BASE_BACKOFF_MS = 5 * 60 * 1000;
 const MAX_BACKOFF_MS = 6 * 60 * 60 * 1000;
 const MAX_ERROR_LENGTH = 1000;
-
-/** Outcome of trying the primary address and then each fallback in order. */
-type FeedFetchOutcome =
-  | {
-      success: {
-        status: 200 | 304;
-        parsedItems: ParsedItem[];
-        etag?: string;
-        lastModified?: string;
-        /** Validators are only sent to and stored from the primary address. */
-        usedPrimary: boolean;
-      };
-      error?: undefined;
-    }
-  | { success?: undefined; error: string };
 
 export interface SyncFeedResult {
   status: "new" | "not_modified" | "error";
@@ -42,18 +29,6 @@ export interface SyncFeedOptions {
   now?: Date;
   /** Overrides the database-backed sync config. */
   config?: SyncConfig;
-}
-
-interface ParsedItem {
-  guid?: string;
-  id?: string;
-  link?: string;
-  title?: string;
-  pubDate?: string;
-  isoDate?: string;
-  content?: string;
-  contentSnippet?: string;
-  description?: string;
 }
 
 function addMinutes(date: Date, minutes: number): Date {
@@ -81,10 +56,6 @@ function compileTitleFilter(pattern: string | null): RegExp | null {
     // An invalid user-supplied regex is ignored rather than blocking the feed.
     return null;
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -156,14 +127,27 @@ async function trimFeedToCap(feedId: string, cap: number): Promise<number> {
  * Records a failed sync attempt and schedules the next one with exponential
  * backoff: `5min * 2^priorFailures`, capped at 6 hours. The prior count is used
  * so the first failure waits 5 minutes.
+ *
+ * `lastError` stays a short human-readable summary; `lastErrorDetail` keeps the
+ * full per-candidate list (untruncated) for the settings page and diagnostics.
+ * The success timestamps (`lastFetchedAt` / `lastSuccessAt` / `lastSuccessUrl`)
+ * are deliberately left alone so the last good sync stays visible.
  */
 async function recordFailure(
   feedId: string,
   priorFailures: number,
   now: Date,
-  error: unknown,
+  message: string,
+  attempts: readonly CandidateAttempt[],
 ): Promise<SyncFeedResult> {
-  const message = errorMessage(error);
+  const summary = message.slice(0, MAX_ERROR_LENGTH);
+  const detail: FeedErrorDetailEntry[] = attempts
+    .filter((attempt) => !attempt.ok)
+    .map((attempt) => ({
+      url: attempt.url,
+      error: attempt.error ?? "unknown error",
+      ...(attempt.status !== undefined ? { status: attempt.status } : {}),
+    }));
   const backoffMs = Math.min(
     BASE_BACKOFF_MS * 2 ** priorFailures,
     MAX_BACKOFF_MS,
@@ -174,75 +158,17 @@ async function recordFailure(
     data: {
       consecutiveFailures: priorFailures + 1,
       nextFetchAt: new Date(now.getTime() + backoffMs),
-      lastError: message,
+      lastAttemptAt: now,
+      lastErrorAt: now,
+      lastError: summary,
+      lastErrorDetail:
+        detail.length > 0
+          ? (detail as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull,
     },
   });
 
-  return { status: "error", newItems: 0, userIds: [], error: message };
-}
-
-/**
- * Fetches and parses a feed, trying the primary address first and then each
- * fallback in order. The first candidate that returns a usable document wins.
- *
- * Conditional request headers are only sent to the primary address: an ETag
- * from one mirror means nothing to another and could trigger a false 304.
- * A fallback answering 304 without being sent validators is treated as a
- * failure so the next candidate is still tried.
- */
-async function fetchFeedWithFallbacks(
-  primaryUrl: string,
-  fallbackUrls: readonly string[],
-  validators: { etag: string | null; lastModified: string | null },
-): Promise<FeedFetchOutcome> {
-  const candidates = [
-    { url: primaryUrl, primary: true },
-    ...fallbackUrls.map((url) => ({ url, primary: false })),
-  ];
-  const failures: string[] = [];
-
-  for (const candidate of candidates) {
-    try {
-      const fetched = await fetchFeed(
-        candidate.url,
-        candidate.primary
-          ? { etag: validators.etag, lastModified: validators.lastModified }
-          : {},
-      );
-
-      if (fetched.status === 304) {
-        if (!candidate.primary) {
-          throw new Error("Feed request failed with status 304");
-        }
-        return {
-          success: {
-            status: 304,
-            parsedItems: [],
-            usedPrimary: true,
-          },
-        };
-      }
-
-      // Parse inside the loop so a mirror serving an HTML error page falls
-      // through to the next candidate instead of failing the whole sync.
-      const parsed = await parser.parseString(fetched.xml ?? "");
-      return {
-        success: {
-          status: 200,
-          parsedItems: Array.isArray(parsed.items)
-            ? (parsed.items as unknown as ParsedItem[])
-            : [],
-          etag: fetched.etag,
-          lastModified: fetched.lastModified,
-          usedPrimary: candidate.primary,
-        },
-      };
-    } catch (error) {
-      failures.push(`${candidate.url}: ${errorMessage(error)}`);
-    }
-  }
-
-  return { error: failures.join("; ").slice(0, MAX_ERROR_LENGTH) };
+  return { status: "error", newItems: 0, userIds: [], error: summary };
 }
 
 /**
@@ -280,7 +206,8 @@ export async function syncFeed(
       feed.id,
       feed.consecutiveFailures,
       now,
-      new Error(outcome.error),
+      outcome.error,
+      outcome.attempts,
     );
   }
 
@@ -288,13 +215,19 @@ export async function syncFeed(
   const parsedItems = fetched.parsedItems;
 
   if (fetched.status === 304) {
+    // A 304 proves the feed is unchanged and reachable, so it counts as a
+    // successful fetch: both success timestamps and the URL move forward.
     await prisma.feed.update({
       where: { id: feed.id },
       data: {
         lastFetchedAt: now,
+        lastAttemptAt: now,
+        lastSuccessAt: now,
+        lastSuccessUrl: fetched.usedUrl,
         nextFetchAt: addMinutes(now, config.intervalMinutes),
         consecutiveFailures: 0,
         lastError: null,
+        lastErrorDetail: Prisma.DbNull,
       },
     });
     return { status: "not_modified", newItems: 0, userIds: [] };
@@ -391,10 +324,13 @@ export async function syncFeed(
         ? (fetched.lastModified ?? feed.lastModified)
         : feed.lastModified,
       lastFetchedAt: now,
+      lastAttemptAt: now,
       lastSuccessAt: now,
+      lastSuccessUrl: fetched.usedUrl,
       nextFetchAt: addMinutes(now, config.intervalMinutes),
       consecutiveFailures: 0,
       lastError: null,
+      lastErrorDetail: Prisma.DbNull,
     },
   });
 

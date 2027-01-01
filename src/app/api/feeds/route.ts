@@ -248,11 +248,32 @@ export async function GET() {
     userId = session.user.id;
     logger.logApiRequestStart('GET', '/api/feeds', userId);
 
+    // Explicit select: internal fields (`etag`, `lastModified`, `userId`) stay
+    // server-side while every health field the settings/list UIs render is
+    // returned.
     const feeds = await prisma.feed.findMany({
       where: {
         userId: session.user.id
       },
-      include: {
+      select: {
+        id: true,
+        url: true,
+        fallbackUrls: true,
+        title: true,
+        tags: true,
+        defaultReadStatus: true,
+        titleFilter: true,
+        createdAt: true,
+        updatedAt: true,
+        consecutiveFailures: true,
+        lastError: true,
+        lastErrorAt: true,
+        lastErrorDetail: true,
+        lastAttemptAt: true,
+        lastFetchedAt: true,
+        lastSuccessAt: true,
+        lastSuccessUrl: true,
+        nextFetchAt: true,
         _count: {
           select: {
             items: true

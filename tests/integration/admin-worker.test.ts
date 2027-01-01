@@ -56,9 +56,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
     const admin = await createTestUser({ role: "ADMIN" });
     const brokenFeed = await createTestFeed(admin.id, {
       title: "Broken feed",
+      url: "https://broken.example.com/feed.xml",
+      fallbackUrls: ["https://mirror.example.com/feed.xml"],
       consecutiveFailures: 3,
       lastError: "timed out",
+      lastErrorAt: new Date("2026-01-01T00:10:00.000Z"),
+      lastAttemptAt: new Date("2026-01-01T00:10:00.000Z"),
       lastFetchedAt: new Date("2026-01-01T00:00:00.000Z"),
+      lastSuccessAt: new Date("2026-01-01T00:00:00.000Z"),
+      lastSuccessUrl: "https://mirror.example.com/feed.xml",
+      nextFetchAt: new Date("2026-01-01T00:15:00.000Z"),
     });
     await createTestFeed(admin.id, { title: "Healthy feed" });
 
@@ -121,9 +128,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("admin worker API", () => {
     expect(body.failingFeeds[0]).toMatchObject({
       id: brokenFeed.id,
       title: "Broken feed",
+      url: "https://broken.example.com/feed.xml",
+      fallbackUrls: ["https://mirror.example.com/feed.xml"],
       lastError: "timed out",
+      lastErrorAt: "2026-01-01T00:10:00.000Z",
       consecutiveFailures: 3,
+      lastAttemptAt: "2026-01-01T00:10:00.000Z",
       lastFetchedAt: "2026-01-01T00:00:00.000Z",
+      lastSuccessAt: "2026-01-01T00:00:00.000Z",
+      lastSuccessUrl: "https://mirror.example.com/feed.xml",
+      nextFetchAt: "2026-01-01T00:15:00.000Z",
     });
   });
 

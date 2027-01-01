@@ -92,11 +92,21 @@ model Feed {
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   etag                String?   @map("etag")
   lastModified        String?   @map("last_modified")
+  /// Last successful fetch (200 or 304). Mirrors `lastSuccessAt`.
   lastFetchedAt       DateTime? @map("last_fetched_at")
+  /// Last fetch attempt of any outcome (200, 304 or failure).
+  lastAttemptAt       DateTime? @map("last_attempt_at")
+  /// Last successful fetch (200 or 304).
   lastSuccessAt       DateTime? @map("last_success_at")
+  /// URL (primary or a fallback) that produced the last success.
+  lastSuccessUrl      String?   @map("last_success_url")
   nextFetchAt         DateTime? @map("next_fetch_at")
   consecutiveFailures Int       @default(0) @map("consecutive_failures")
   lastError           String?   @map("last_error")
+  /// When the most recent failure happened. Kept after a later success.
+  lastErrorAt         DateTime? @map("last_error_at")
+  /// Per-candidate failure detail: `[{ url, error, status? }]`. Cleared on success.
+  lastErrorDetail     Json?     @map("last_error_detail")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
   items               Item[]

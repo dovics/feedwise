@@ -205,13 +205,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
     );
   });
 
-  it("skips 304 and only reschedules", async () => {
+  it("treats 304 as a successful fetch: updates success timestamps and recovery", async () => {
+    const previousErrorAt = new Date("2025-12-31T23:00:00Z");
     await prisma.feed.update({
       where: { id: feed.id },
       data: {
         etag: '"v1"',
         consecutiveFailures: 2,
         lastError: "previous failure",
+        lastErrorAt: previousErrorAt,
+        lastErrorDetail: [
+          { url: feed.url, error: "previous failure", status: 503 },
+        ],
       },
     });
     stubFetch(async () => new Response(null, { status: 304 }));
@@ -227,13 +232,69 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
       where: { id: feed.id },
     });
     expect(feedAfter.lastFetchedAt).toEqual(now);
-    expect(feedAfter.lastSuccessAt).toBeNull();
+    expect(feedAfter.lastAttemptAt).toEqual(now);
+    expect(feedAfter.lastSuccessAt).toEqual(now);
+    expect(feedAfter.lastSuccessUrl).toBe(feed.url);
     expect(feedAfter.nextFetchAt).toEqual(new Date(now.getTime() + intervalMs));
     expect(feedAfter.consecutiveFailures).toBe(0);
     expect(feedAfter.lastError).toBeNull();
+    expect(feedAfter.lastErrorDetail).toBeNull();
+    // The last failure time is kept after recovery.
+    expect(feedAfter.lastErrorAt).toEqual(previousErrorAt);
     expect(
       await prisma.item.count({ where: { feedId: feed.id } }),
     ).toBe(0);
+  });
+
+  it("records the attempt/success/error timestamps and success url on a 200", async () => {
+    const previousErrorAt = new Date("2025-12-31T23:00:00Z");
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        consecutiveFailures: 1,
+        lastError: "timeout",
+        lastErrorAt: previousErrorAt,
+        lastErrorDetail: [{ url: feed.url, error: "timeout" }],
+      },
+    });
+    stubFetch(async () => rssResponse(SAMPLE_RSS_XML));
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    await syncFeed(feed.id, { now });
+
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.lastAttemptAt).toEqual(now);
+    expect(feedAfter.lastSuccessAt).toEqual(now);
+    expect(feedAfter.lastFetchedAt).toEqual(now);
+    expect(feedAfter.lastSuccessUrl).toBe(feed.url);
+    expect(feedAfter.lastError).toBeNull();
+    expect(feedAfter.lastErrorDetail).toBeNull();
+    expect(feedAfter.lastErrorAt).toEqual(previousErrorAt);
+  });
+
+  it("stores the fallback url used by a successful fetch", async () => {
+    const mirror = "https://mirror.example.com/feed.xml";
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: { fallbackUrls: [mirror] },
+    });
+    stubFetch(async (input) =>
+      String(input) === feed.url
+        ? new Response("blocked", { status: 403 })
+        : rssResponse(SAMPLE_RSS_XML),
+    );
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    const result = await syncFeed(feed.id, { now });
+
+    expect(result.status).toBe("new");
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.lastSuccessUrl).toBe(mirror);
+    expect(feedAfter.lastSuccessAt).toEqual(now);
   });
 
   it("keeps the item count when the same guid is fetched twice", async () => {
@@ -349,7 +410,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
     expect(result.newItems).toBe(2);
   });
 
-  it("backs off on parse failure", async () => {
+  it("backs off on parse failure and records attempt/error timestamps", async () => {
     stubFetch(async () => new Response("<rss><channel><item>", { status: 200 }));
     const now = new Date("2026-01-02T00:00:00Z");
 
@@ -364,11 +425,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
     });
     expect(feedAfter.consecutiveFailures).toBe(1);
     expect(feedAfter.lastError).toBeTruthy();
+    expect(feedAfter.lastErrorAt).toEqual(now);
+    expect(feedAfter.lastAttemptAt).toEqual(now);
     expect(feedAfter.nextFetchAt).toEqual(
       new Date(now.getTime() + 5 * 60 * 1000),
     );
     expect(feedAfter.lastFetchedAt).toBeNull();
     expect(feedAfter.lastSuccessAt).toBeNull();
+    expect(feedAfter.lastSuccessUrl).toBeNull();
+    // A parse failure has no HTTP status.
+    expect(feedAfter.lastErrorDetail).toEqual([
+      { url: feed.url, error: expect.any(String) },
+    ]);
+    expect(
+      (feedAfter.lastErrorDetail as Array<{ status?: number }>)[0].status,
+    ).toBeUndefined();
+  });
+
+  it("keeps the last success timestamp and url when a later attempt fails", async () => {
+    const lastSuccessAt = new Date("2026-01-01T00:00:00Z");
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        lastSuccessAt,
+        lastFetchedAt: lastSuccessAt,
+        lastSuccessUrl: feed.url,
+      },
+    });
+    stubFetch(async () => new Response("down", { status: 503 }));
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    await syncFeed(feed.id, { now });
+
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.lastAttemptAt).toEqual(now);
+    expect(feedAfter.lastErrorAt).toEqual(now);
+    expect(feedAfter.lastSuccessAt).toEqual(lastSuccessAt);
+    expect(feedAfter.lastFetchedAt).toEqual(lastSuccessAt);
+    expect(feedAfter.lastSuccessUrl).toBe(feed.url);
   });
 
   it("grows the backoff exponentially and caps at six hours", async () => {
@@ -526,6 +622,56 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
     expect(feedAfter.nextFetchAt).toEqual(
       new Date(now.getTime() + 5 * 60 * 1000),
     );
+    // Per-candidate detail keeps every failed URL with its HTTP status.
+    expect(feedAfter.lastErrorDetail).toEqual([
+      {
+        url: feed.url,
+        error: expect.stringContaining("502"),
+        status: 502,
+      },
+      {
+        url: "https://mirror.example.com/feed.xml",
+        error: expect.stringContaining("502"),
+        status: 502,
+      },
+    ]);
+    expect(feedAfter.lastErrorAt).toEqual(now);
+    expect(feedAfter.lastAttemptAt).toEqual(now);
+  });
+
+  it("keeps lastErrorDetail untruncated even when lastError is capped", async () => {
+    const longMirror = `https://mirror.example.com/${"a".repeat(180)}.xml`;
+    const fallbacks = [
+      longMirror,
+      `https://mirror2.example.com/${"b".repeat(180)}.xml`,
+      `https://mirror3.example.com/${"c".repeat(180)}.xml`,
+      `https://mirror4.example.com/${"d".repeat(180)}.xml`,
+      `https://mirror5.example.com/${"e".repeat(180)}.xml`,
+      `https://mirror6.example.com/${"f".repeat(180)}.xml`,
+    ];
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: { fallbackUrls: fallbacks },
+    });
+    stubFetch(async () => new Response("down", { status: 500 }));
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    await syncFeed(feed.id, { now });
+
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    // The summary string is capped...
+    expect(feedAfter.lastError?.length).toBe(1000);
+    // ...while the structured detail keeps every candidate at full length.
+    const detail = feedAfter.lastErrorDetail as Array<{
+      url: string;
+      error: string;
+      status?: number;
+    }>;
+    expect(detail).toHaveLength(7);
+    expect(detail.map((entry) => entry.url)).toEqual([feed.url, ...fallbacks]);
+    expect(detail[6]).toMatchObject({ url: fallbacks[5], status: 500 });
   });
 });
 

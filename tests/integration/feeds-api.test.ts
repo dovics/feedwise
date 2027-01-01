@@ -34,9 +34,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /api/feeds", () => {
 
   it("exposes the sync failure state so the list can flag a broken feed", async () => {
     await resetDatabase();
+    const errorAt = new Date("2026-12-04T15:25:00Z");
+    const attemptAt = new Date("2026-12-04T15:25:00Z");
+    const successAt = new Date("2026-12-01T10:00:00Z");
+    const detail = [
+      { url: "https://broken.example.com/feed.xml", error: "HTTP 503", status: 503 },
+      { url: "https://mirror.example.com/feed.xml", error: "timeout" },
+    ];
     const { user } = await createTestUserWithFeed({
+      url: "https://broken.example.com/feed.xml",
+      fallbackUrls: ["https://mirror.example.com/feed.xml"],
       consecutiveFailures: 3,
       lastError: "getaddrinfo ENOTFOUND broken.example.com",
+      lastErrorAt: errorAt,
+      lastErrorDetail: detail,
+      lastAttemptAt: attemptAt,
+      lastFetchedAt: successAt,
+      lastSuccessAt: successAt,
+      lastSuccessUrl: "https://broken.example.com/feed.xml",
       nextFetchAt: new Date("2026-12-04T15:30:00Z"),
     });
     vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
@@ -49,8 +64,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /api/feeds", () => {
     expect(body.feeds[0]).toMatchObject({
       consecutiveFailures: 3,
       lastError: "getaddrinfo ENOTFOUND broken.example.com",
+      lastErrorAt: "2026-12-04T15:25:00.000Z",
+      lastErrorDetail: detail,
+      lastAttemptAt: "2026-12-04T15:25:00.000Z",
+      lastFetchedAt: "2026-12-01T10:00:00.000Z",
+      lastSuccessAt: "2026-12-01T10:00:00.000Z",
+      lastSuccessUrl: "https://broken.example.com/feed.xml",
+      fallbackUrls: ["https://mirror.example.com/feed.xml"],
     });
     expect(body.feeds[0].nextFetchAt).toBe("2026-12-04T15:30:00.000Z");
+  });
+
+  it("omits server-side fields that are not part of the public feed shape", async () => {
+    await resetDatabase();
+    const { user } = await createTestUserWithFeed({ etag: '"v1"', lastModified: "now" });
+    vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+
+    const response = await getFeeds();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.feeds).toHaveLength(1);
+    expect(body.feeds[0]).not.toHaveProperty("etag");
+    expect(body.feeds[0]).not.toHaveProperty("lastModified");
+    expect(body.feeds[0]).not.toHaveProperty("userId");
   });
 });
 

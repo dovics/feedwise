@@ -24,6 +24,8 @@ export async function POST() {
     }
 
     const config = await getSyncConfig();
+    // Per-feed outcomes so the UI can name the subscriptions that failed
+    // instead of only reporting a total count.
     const results = await mapWithConcurrency(
       feeds,
       config.concurrency,
@@ -31,18 +33,31 @@ export async function POST() {
         const result = await syncFeed(feed.id, { config });
         if (result.status === "error") {
           console.error(`Failed to refresh feed ${feed.id}:`, result.error);
-          return false;
+          return {
+            feedId: feed.id,
+            title: feed.title,
+            ok: false,
+            status: result.status,
+            error: result.error,
+          };
         }
-        return true;
+        return {
+          feedId: feed.id,
+          title: feed.title,
+          ok: true,
+          status: result.status,
+          newItems: result.newItems,
+        };
       }
     );
 
-    const refreshedCount = results.filter(Boolean).length;
+    const refreshedCount = results.filter((result) => result.ok).length;
 
     return NextResponse.json({
       message: `Refreshed ${refreshedCount}/${feeds.length} feeds`,
       feeds,
-      refreshedCount
+      refreshedCount,
+      results
     });
 
   } catch (error) {
