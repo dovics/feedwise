@@ -83,6 +83,7 @@ model User {
 model Feed {
   id                  String   @id @default(cuid()) @map("id")
   url                 String   @map("url")
+  fallbackUrls        String[] @default([]) @map("fallback_urls")
   title               String?  @map("title")
   tags                String[] @default(["未分类"]) @map("tags")
   defaultReadStatus   Boolean  @default(false) @map("default_read_status")

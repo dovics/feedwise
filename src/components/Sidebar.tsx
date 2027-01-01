@@ -7,6 +7,7 @@ import { TagFilter } from "@/components/TagFilter";
 import { FeedList } from "@/components/FeedList";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Star } from "@/components/icons";
+import { parseFallbackUrlsText } from "@/lib/feed-urls";
 import { Feed } from "@/types/feed";
 
 type ReadStatusFilter = "all" | "read" | "unread";
@@ -55,6 +56,7 @@ export function Sidebar({
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [tagUnread, setTagUnread] = useState<Record<string, number>>({});
   const [newFeedUrl, setNewFeedUrl] = useState("");
+  const [newFeedFallbackUrls, setNewFeedFallbackUrls] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState<string | null>(null);
@@ -149,7 +151,10 @@ export function Sidebar({
       const res = await fetch("/api/feeds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: newFeedUrl })
+        body: JSON.stringify({
+          url: newFeedUrl,
+          fallbackUrls: parseFallbackUrlsText(newFeedFallbackUrls),
+        })
       });
 
       const data = await res.json();
@@ -160,6 +165,7 @@ export function Sidebar({
       }
 
       setNewFeedUrl("");
+      setNewFeedFallbackUrls("");
       await Promise.all([fetchFeeds(), fetchTagCounts()]);
       onItemsNeedRefresh();
     } catch (error) {
@@ -167,7 +173,7 @@ export function Sidebar({
     } finally {
       setLoading(false);
     }
-  }, [newFeedUrl, fetchFeeds, fetchTagCounts, onItemsNeedRefresh, tHome]);
+  }, [newFeedUrl, newFeedFallbackUrls, fetchFeeds, fetchTagCounts, onItemsNeedRefresh, tHome]);
 
   // Feed click handler
   const handleFeedClick = useCallback((feedId: string) => {
@@ -288,10 +294,12 @@ export function Sidebar({
     <div className="h-full overflow-y-auto lg:overflow-visible p-0">
       <AddFeedForm
         newFeedUrl={newFeedUrl}
+        fallbackUrls={newFeedFallbackUrls}
         loading={loading}
         error={error}
         onAddFeed={handleAddFeed}
         onUrlChange={setNewFeedUrl}
+        onFallbackUrlsChange={setNewFeedFallbackUrls}
       />
 
       <TagFilter

@@ -416,6 +416,117 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("syncFeed", () => {
     expect(preference.needsRescore).toBe(true);
     expect(preference.rescoreRequestedAt).not.toBeNull();
   });
+
+  it("falls through to a fallback URL when the primary fails", async () => {
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        fallbackUrls: [
+          "https://mirror1.example.com/feed.xml",
+          "https://mirror2.example.com/feed.xml",
+        ],
+      },
+    });
+    const requested: string[] = [];
+    stubFetch(async (input) => {
+      const url = String(input);
+      requested.push(url);
+      if (url === feed.url) {
+        return new Response("blocked", { status: 403 });
+      }
+      if (url === "https://mirror1.example.com/feed.xml") {
+        return new Response("not xml", { status: 200 });
+      }
+      return rssResponse(SAMPLE_RSS_XML, { etag: '"mirror2"' });
+    });
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    const result = await syncFeed(feed.id, { now });
+
+    expect(result.status).toBe("new");
+    expect(result.newItems).toBe(1);
+    expect(requested).toEqual([
+      feed.url,
+      "https://mirror1.example.com/feed.xml",
+      "https://mirror2.example.com/feed.xml",
+    ]);
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.consecutiveFailures).toBe(0);
+    expect(feedAfter.lastError).toBeNull();
+    // The mirror's validators must not be stored as the primary's.
+    expect(feedAfter.etag).toBeNull();
+  });
+
+  it("does not send stored validators to a fallback URL", async () => {
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        etag: '"primary-v1"',
+        lastModified: "Wed, 01 Jan 2026 00:00:00 GMT",
+        fallbackUrls: ["https://mirror.example.com/feed.xml"],
+      },
+    });
+    const mock = stubFetch(async (input) =>
+      String(input) === feed.url
+        ? new Response("blocked", { status: 403 })
+        : rssResponse(SAMPLE_RSS_XML),
+    );
+
+    const result = await syncFeed(feed.id, { now: new Date("2026-01-02T00:00:00Z") });
+
+    expect(result.status).toBe("new");
+    const mirrorHeaders = mock.mock.calls[1][1]?.headers as Record<string, string>;
+    expect(mirrorHeaders["If-None-Match"]).toBeUndefined();
+    expect(mirrorHeaders["If-Modified-Since"]).toBeUndefined();
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.etag).toBe('"primary-v1"');
+    expect(feedAfter.lastModified).toBe("Wed, 01 Jan 2026 00:00:00 GMT");
+  });
+
+  it("does not request fallbacks when the primary answers 304", async () => {
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        etag: '"v1"',
+        fallbackUrls: ["https://mirror.example.com/feed.xml"],
+      },
+    });
+    const mock = stubFetch(async () => new Response(null, { status: 304 }));
+
+    const result = await syncFeed(feed.id, { now: new Date("2026-01-02T00:00:00Z") });
+
+    expect(result.status).toBe("not_modified");
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a combined error and backs off only after every candidate fails", async () => {
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: { fallbackUrls: ["https://mirror.example.com/feed.xml"] },
+    });
+    stubFetch(async (input) =>
+      new Response(`down ${String(input)}`, { status: 502 }),
+    );
+    const now = new Date("2026-01-02T00:00:00Z");
+
+    const result = await syncFeed(feed.id, { now });
+
+    expect(result.status).toBe("error");
+    expect(result.error).toContain(feed.url);
+    expect(result.error).toContain("https://mirror.example.com/feed.xml");
+    const feedAfter = await prisma.feed.findUniqueOrThrow({
+      where: { id: feed.id },
+    });
+    expect(feedAfter.consecutiveFailures).toBe(1);
+    expect(feedAfter.lastError).toContain("502");
+    expect(feedAfter.nextFetchAt).toEqual(
+      new Date(now.getTime() + 5 * 60 * 1000),
+    );
+  });
 });
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("dirty preference helpers", () => {

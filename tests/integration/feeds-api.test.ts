@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
-import { GET as getFeeds } from "@/app/api/feeds/route";
+import { GET as getFeeds, POST as postFeed } from "@/app/api/feeds/route";
 import { PATCH as patchFeed } from "@/app/api/feeds/[id]/route";
 import { prisma } from "@/lib/prisma";
 import {
@@ -285,5 +285,133 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(stored.consecutiveFailures).toBe(1);
       expect(stored.lastError).toContain("500");
     });
+
+    it("stores normalized fallback URLs and syncs when only the fallback list changes", async () => {
+      await resetDatabase();
+      const { user, feed } = await createTestUserWithFeed({
+        etag: '"keep"',
+        lastModified: "Wed, 01 Jan 2026 00:00:00 GMT",
+        consecutiveFailures: 3,
+        lastError: "boom",
+        nextFetchAt: new Date("2099-01-01T00:00:00Z"),
+      });
+      vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+      const fetchMock = vi.fn(
+        async () => new Response(rssXml([]), { status: 200 }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const res = await patchFeed(
+        patchRequest({
+          fallbackUrls: [
+            " https://mirror.example.com/rss ",
+            feed.url,
+            "https://mirror.example.com/rss",
+            "",
+          ],
+        }),
+        { params: Promise.resolve({ id: feed.id }) },
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.sync).toMatchObject({ status: "new", newItems: 0 });
+      const stored = await prisma.feed.findUniqueOrThrow({
+        where: { id: feed.id },
+      });
+      expect(stored.fallbackUrls).toEqual(["https://mirror.example.com/rss"]);
+      expect(stored.consecutiveFailures).toBe(0);
+      expect(stored.lastError).toBeNull();
+      // Primary did not change, so its validators stay.
+      expect(stored.etag).toBe('"keep"');
+      expect(stored.lastModified).toBe("Wed, 01 Jan 2026 00:00:00 GMT");
+      expect(stored.nextFetchAt?.getFullYear()).toBeLessThan(2099);
+    });
+
+    it("rejects a non-http(s) fallback url without touching the feed", async () => {
+      await resetDatabase();
+      const { user, feed } = await createTestUserWithFeed();
+      vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      const res = await patchFeed(
+        patchRequest({ fallbackUrls: ["javascript:alert(1)"] }),
+        { params: Promise.resolve({ id: feed.id }) },
+      );
+
+      expect(res.status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+      const stored = await prisma.feed.findUniqueOrThrow({
+        where: { id: feed.id },
+      });
+      expect(stored.fallbackUrls).toEqual([]);
+    });
   },
 );
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/feeds", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function postRequest(body: unknown) {
+    return new NextRequest("http://localhost/api/feeds", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("creates the feed from the first working fallback and stores the list", async () => {
+    await resetDatabase();
+    const { user } = await createTestUserWithFeed();
+    await prisma.feed.deleteMany({ where: { userId: user.id } });
+    vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+    const xml = rssXml([
+      { title: "From mirror", link: "https://example.com/m", guid: "m-1" },
+    ]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://rsshub.356399.xyz/a") {
+        return new Response("banned", { status: 403 });
+      }
+      return new Response(xml, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await postFeed(
+      postRequest({
+        url: "https://rsshub.356399.xyz/a",
+        fallbackUrls: ["https://rsshub.example.com/a"],
+      }),
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.feed.url).toBe("https://rsshub.356399.xyz/a");
+    expect(body.feed.fallbackUrls).toEqual(["https://rsshub.example.com/a"]);
+    expect(body.feed.items).toHaveLength(1);
+    expect(body.feed.items[0].title).toBe("From mirror");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a non-http(s) fallback url", async () => {
+    await resetDatabase();
+    const { user } = await createTestUserWithFeed();
+    await prisma.feed.deleteMany({ where: { userId: user.id } });
+    vi.mocked(getServerSession).mockResolvedValue(sessionFor(user.id));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await postFeed(
+      postRequest({
+        url: "https://example.com/rss",
+        fallbackUrls: ["ftp://example.com/rss"],
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

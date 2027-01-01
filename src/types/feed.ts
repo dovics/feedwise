@@ -2,6 +2,8 @@ export interface Feed {
   id: string;
   title: string;
   url: string;
+  /** Ordered fallback addresses tried when the primary URL fails. */
+  fallbackUrls?: string[];
   tags: string[];
   titleFilter?: string | null;
   /** Consecutive sync failures; absent on responses from older servers. */

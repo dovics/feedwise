@@ -58,7 +58,9 @@
         "required": "Please enter RSS URL",
         "invalidUrl": "URL must start with http:// or https://",
         "networkError": "Failed to add: Network error, please try again later"
-      }
+      },
+      "fallbackLabel": "Fallback URLs (optional, one per line)",
+      "fallbackPlaceholder": "Tried in order when the primary fails, one URL per line"
     },
     "feeds": {
       "title": "Your Feeds",
@@ -204,13 +206,17 @@
         "error": {
           "required": "Please enter RSS feed URL",
           "invalidUrl": "URL must start with http:// or https://"
-        }
+        },
+        "fallbackUrlsLabel": "Fallback URLs (optional, one per line)",
+        "fallbackUrlsPlaceholder": "One fallback RSS URL per line",
+        "fallbackUrlsHelp": "Tried in order when the primary URL fails; sync only fails if every address fails"
       },
       "edit": {
         "urlLabel": "Feed URL",
         "urlRequired": "Please enter the feed URL",
         "savedSynced": "Updated and synced, {count} new items",
-        "savedSyncFailed": "URL saved, but fetching failed: {error}"
+        "savedSyncFailed": "URL saved, but fetching failed: {error}",
+        "fallbackUrlsLabel": "Fallback URLs (one per line)"
       }
     },
     "actions": {

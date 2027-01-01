@@ -1,0 +1,1 @@
+ALTER TABLE "feed" ADD COLUMN "fallback_urls" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

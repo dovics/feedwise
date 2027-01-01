@@ -13,6 +13,22 @@ const COLD_START_PRIORITY = 0.575;
 
 const BASE_BACKOFF_MS = 5 * 60 * 1000;
 const MAX_BACKOFF_MS = 6 * 60 * 60 * 1000;
+const MAX_ERROR_LENGTH = 1000;
+
+/** Outcome of trying the primary address and then each fallback in order. */
+type FeedFetchOutcome =
+  | {
+      success: {
+        status: 200 | 304;
+        parsedItems: ParsedItem[];
+        etag?: string;
+        lastModified?: string;
+        /** Validators are only sent to and stored from the primary address. */
+        usedPrimary: boolean;
+      };
+      error?: undefined;
+    }
+  | { success?: undefined; error: string };
 
 export interface SyncFeedResult {
   status: "new" | "not_modified" | "error";
@@ -166,6 +182,70 @@ async function recordFailure(
 }
 
 /**
+ * Fetches and parses a feed, trying the primary address first and then each
+ * fallback in order. The first candidate that returns a usable document wins.
+ *
+ * Conditional request headers are only sent to the primary address: an ETag
+ * from one mirror means nothing to another and could trigger a false 304.
+ * A fallback answering 304 without being sent validators is treated as a
+ * failure so the next candidate is still tried.
+ */
+async function fetchFeedWithFallbacks(
+  primaryUrl: string,
+  fallbackUrls: readonly string[],
+  validators: { etag: string | null; lastModified: string | null },
+): Promise<FeedFetchOutcome> {
+  const candidates = [
+    { url: primaryUrl, primary: true },
+    ...fallbackUrls.map((url) => ({ url, primary: false })),
+  ];
+  const failures: string[] = [];
+
+  for (const candidate of candidates) {
+    try {
+      const fetched = await fetchFeed(
+        candidate.url,
+        candidate.primary
+          ? { etag: validators.etag, lastModified: validators.lastModified }
+          : {},
+      );
+
+      if (fetched.status === 304) {
+        if (!candidate.primary) {
+          throw new Error("Feed request failed with status 304");
+        }
+        return {
+          success: {
+            status: 304,
+            parsedItems: [],
+            usedPrimary: true,
+          },
+        };
+      }
+
+      // Parse inside the loop so a mirror serving an HTML error page falls
+      // through to the next candidate instead of failing the whole sync.
+      const parsed = await parser.parseString(fetched.xml ?? "");
+      return {
+        success: {
+          status: 200,
+          parsedItems: Array.isArray(parsed.items)
+            ? (parsed.items as unknown as ParsedItem[])
+            : [],
+          etag: fetched.etag,
+          lastModified: fetched.lastModified,
+          usedPrimary: candidate.primary,
+        },
+      };
+    } catch (error) {
+      failures.push(`${candidate.url}: ${errorMessage(error)}`);
+    }
+  }
+
+  return { error: failures.join("; ").slice(0, MAX_ERROR_LENGTH) };
+}
+
+/**
  * Fetches and persists a single feed. Shared by the worker and the manual
  * refresh API so both paths dedup, schedule, and flag rescoring identically.
  *
@@ -190,33 +270,34 @@ export async function syncFeed(
     };
   }
 
-  let fetched;
-  let parsedItems: ParsedItem[];
-  try {
-    fetched = await fetchFeed(feed.url, {
-      etag: feed.etag,
-      lastModified: feed.lastModified,
+  const outcome = await fetchFeedWithFallbacks(
+    feed.url,
+    feed.fallbackUrls ?? [],
+    { etag: feed.etag, lastModified: feed.lastModified },
+  );
+  if (!outcome.success) {
+    return recordFailure(
+      feed.id,
+      feed.consecutiveFailures,
+      now,
+      new Error(outcome.error),
+    );
+  }
+
+  const fetched = outcome.success;
+  const parsedItems = fetched.parsedItems;
+
+  if (fetched.status === 304) {
+    await prisma.feed.update({
+      where: { id: feed.id },
+      data: {
+        lastFetchedAt: now,
+        nextFetchAt: addMinutes(now, config.intervalMinutes),
+        consecutiveFailures: 0,
+        lastError: null,
+      },
     });
-
-    if (fetched.status === 304) {
-      await prisma.feed.update({
-        where: { id: feed.id },
-        data: {
-          lastFetchedAt: now,
-          nextFetchAt: addMinutes(now, config.intervalMinutes),
-          consecutiveFailures: 0,
-          lastError: null,
-        },
-      });
-      return { status: "not_modified", newItems: 0, userIds: [] };
-    }
-
-    const parsed = await parser.parseString(fetched.xml ?? "");
-    parsedItems = Array.isArray(parsed.items)
-      ? (parsed.items as unknown as ParsedItem[])
-      : [];
-  } catch (error) {
-    return recordFailure(feed.id, feed.consecutiveFailures, now, error);
+    return { status: "not_modified", newItems: 0, userIds: [] };
   }
 
   const titleFilter = compileTitleFilter(feed.titleFilter);
@@ -303,8 +384,12 @@ export async function syncFeed(
   await prisma.feed.update({
     where: { id: feed.id },
     data: {
-      etag: fetched.etag ?? feed.etag,
-      lastModified: fetched.lastModified ?? feed.lastModified,
+      // Only the primary address owns the stored validators; a successful
+      // fallback must not overwrite them with another server's values.
+      etag: fetched.usedPrimary ? (fetched.etag ?? feed.etag) : feed.etag,
+      lastModified: fetched.usedPrimary
+        ? (fetched.lastModified ?? feed.lastModified)
+        : feed.lastModified,
       lastFetchedAt: now,
       lastSuccessAt: now,
       nextFetchAt: addMinutes(now, config.intervalMinutes),

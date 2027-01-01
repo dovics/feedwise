@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { UserMenu } from "@/components/UserMenu";
+import { parseFallbackUrlsText } from "@/lib/feed-urls";
 import {
   Check,
   Close,
@@ -31,6 +32,7 @@ interface Feed {
   id: string;
   title: string;
   url: string;
+  fallbackUrls?: string[];
   tags: string[];
   defaultReadStatus: boolean;
   titleFilter?: string | null;
@@ -59,6 +61,7 @@ export default function SettingsPage() {
   const [editingFeedId, setEditingFeedId] = useState<string | null>(null);
   const [editingForm, setEditingForm] = useState({
     url: "",
+    fallbackUrls: "",
     tags: "",
     defaultReadStatus: false,
     titleFilter: ""
@@ -67,6 +70,7 @@ export default function SettingsPage() {
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedUrl, setNewFeedUrl] = useState("");
+  const [newFeedFallbackUrls, setNewFeedFallbackUrls] = useState("");
   const [newFeedTitleFilter, setNewFeedTitleFilter] = useState("");
   const [newFeedDefaultReadStatus, setNewFeedDefaultReadStatus] = useState(false);
   const [newFeedTags, setNewFeedTags] = useState("");
@@ -145,7 +149,7 @@ export default function SettingsPage() {
     }
   };
 
-  const updateFeed = async (feed: Feed, tags: string[], defaultReadStatus: boolean, titleFilter?: string, url?: string) => {
+  const updateFeed = async (feed: Feed, tags: string[], defaultReadStatus: boolean, titleFilter?: string, url?: string, fallbackUrls?: string[]) => {
     const feedId = feed.id;
     try {
       setSaving(feedId);
@@ -156,6 +160,7 @@ export default function SettingsPage() {
         defaultReadStatus?: boolean;
         titleFilter?: string | null;
         url?: string;
+        fallbackUrls?: string[];
       } = { tags };
       // Only send the default status when it actually changed: sending it on
       // every save would bulk-rewrite the read state of every existing item.
@@ -167,6 +172,9 @@ export default function SettingsPage() {
       }
       if (url !== undefined) {
         body.url = url;
+      }
+      if (fallbackUrls !== undefined) {
+        body.fallbackUrls = fallbackUrls;
       }
 
       const res = await fetch(`/api/feeds/${feedId}`, {
@@ -184,7 +192,7 @@ export default function SettingsPage() {
 
       await fetchFeeds();
       setEditingFeedId(null);
-      setEditingForm({ url: "", tags: "", defaultReadStatus: false, titleFilter: "" });
+      setEditingForm({ url: "", fallbackUrls: "", tags: "", defaultReadStatus: false, titleFilter: "" });
       setError("");
 
       if (data.sync) {
@@ -319,6 +327,7 @@ export default function SettingsPage() {
     setEditingFeedId(feed.id);
     setEditingForm({
       url: feed.url,
+      fallbackUrls: (feed.fallbackUrls ?? []).join("\n"),
       tags: feed.tags.join(", "),
       defaultReadStatus: feed.defaultReadStatus,
       titleFilter: feed.titleFilter || ""
@@ -327,7 +336,7 @@ export default function SettingsPage() {
 
   const cancelEdit = () => {
     setEditingFeedId(null);
-    setEditingForm({ url: "", tags: "", defaultReadStatus: false, titleFilter: "" });
+    setEditingForm({ url: "", fallbackUrls: "", tags: "", defaultReadStatus: false, titleFilter: "" });
   };
 
   const autoCategorizeFeed = async (feedId: string) => {
@@ -387,12 +396,23 @@ export default function SettingsPage() {
       .map(t => t.trim())
       .filter(t => t.length > 0);
 
+    const fallbackUrls = parseFallbackUrlsText(editingForm.fallbackUrls);
+    const currentFallbacks = current.fallbackUrls ?? [];
+    const fallbacksChanged =
+      fallbackUrls.length !== currentFallbacks.length ||
+      fallbackUrls.some((value, index) => value !== currentFallbacks[index]);
+    if (fallbackUrls.some((value) => !/^https?:\/\//i.test(value))) {
+      setError(tSettings('feeds.addFeed.error.invalidUrl'));
+      return;
+    }
+
     updateFeed(
       current,
       tagArray,
       editingForm.defaultReadStatus,
       editingForm.titleFilter,
-      url !== current.url.trim() ? url : undefined
+      url !== current.url.trim() ? url : undefined,
+      fallbacksChanged ? fallbackUrls : undefined
     );
   };
 
@@ -498,12 +518,14 @@ export default function SettingsPage() {
         .split(/[,，]/)
         .map(t => t.trim())
         .filter(t => t.length > 0);
+      const fallbackUrls = parseFallbackUrlsText(newFeedFallbackUrls);
 
       const res = await fetch("/api/feeds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url: newFeedUrl,
+          fallbackUrls,
           titleFilter: newFeedTitleFilter || undefined,
           defaultReadStatus: newFeedDefaultReadStatus,
           tags: tagArray.length > 0 ? tagArray : undefined
@@ -519,6 +541,7 @@ export default function SettingsPage() {
 
       // 清空表单
       setNewFeedUrl("");
+      setNewFeedFallbackUrls("");
       setNewFeedTitleFilter("");
       setNewFeedDefaultReadStatus(false);
       setNewFeedTags("");
@@ -535,6 +558,7 @@ export default function SettingsPage() {
     setShowAddFeed(true);
     setAddFeedError("");
     setNewFeedUrl("");
+    setNewFeedFallbackUrls("");
     setNewFeedTitleFilter("");
     setNewFeedDefaultReadStatus(false);
     setNewFeedTags("");
@@ -544,6 +568,7 @@ export default function SettingsPage() {
     setShowAddFeed(false);
     setAddFeedError("");
     setNewFeedUrl("");
+    setNewFeedFallbackUrls("");
     setNewFeedTitleFilter("");
     setNewFeedDefaultReadStatus(false);
     setNewFeedTags("");
@@ -877,6 +902,25 @@ export default function SettingsPage() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-sm font-medium text-theme-primary mb-2">
+                    {tSettings('feeds.addFeed.fallbackUrlsLabel')}
+                  </label>
+                  <textarea
+                    value={newFeedFallbackUrls}
+                    onChange={(e) => setNewFeedFallbackUrls(e.target.value)}
+                    placeholder={tSettings('feeds.addFeed.fallbackUrlsPlaceholder')}
+                    rows={3}
+                    className="w-full px-4 py-2 border border-theme rounded-md focus-ring bg-theme-input text-theme-text placeholder-theme-text-secondary"
+                    disabled={addingFeed}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <p className="mt-1 text-xs text-theme-secondary">
+                    {tSettings('feeds.addFeed.fallbackUrlsHelp')}
+                  </p>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-theme-primary mb-2">
@@ -1171,6 +1215,26 @@ export default function SettingsPage() {
                                     spellCheck={false}
                                     autoComplete="off"
                                   />
+                                </div>
+                                <div>
+                                  <label className="block text-sm font-medium text-theme-primary mb-2">
+                                    {tSettings('feeds.edit.fallbackUrlsLabel')}
+                                  </label>
+                                  <textarea
+                                    value={editingForm.fallbackUrls}
+                                    onChange={(e) => setEditingForm({
+                                      ...editingForm,
+                                      fallbackUrls: e.target.value
+                                    })}
+                                    placeholder={tSettings('feeds.addFeed.fallbackUrlsPlaceholder')}
+                                    rows={3}
+                                    className="w-full px-3 py-2 border border-theme rounded-md focus-ring bg-theme-input text-theme-text text-sm placeholder-theme-text-secondary"
+                                    spellCheck={false}
+                                    autoComplete="off"
+                                  />
+                                  <p className="mt-1 text-xs text-theme-secondary">
+                                    {tSettings('feeds.addFeed.fallbackUrlsHelp')}
+                                  </p>
                                 </div>
                                 <div>
                                   <label className="block text-sm font-medium text-theme-primary mb-2">

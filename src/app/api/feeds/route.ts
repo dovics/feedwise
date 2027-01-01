@@ -6,6 +6,8 @@ import Parser from "rss-parser";
 import { z } from "zod";
 import { categorizeFeed } from "@/lib/openai-categorizer";
 import { logger } from "@/lib/logger";
+import { MAX_FALLBACK_URLS, normalizeFallbackUrls } from "@/lib/feed-urls";
+import { fetchFeed } from "@/lib/sync/fetch-feed";
 
 const parser = new Parser({
   timeout: 15000,
@@ -17,9 +19,22 @@ const parser = new Parser({
 
 const feedSchema = z.object({
   url: z.string().url(),
+  fallbackUrls: z
+    .array(z.string().max(2048))
+    .max(MAX_FALLBACK_URLS + 20)
+    .optional(),
   titleFilter: z.string().optional(),
   defaultReadStatus: z.boolean().optional()
 });
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
@@ -37,7 +52,14 @@ export async function POST(req: NextRequest) {
     logger.logApiRequestStart('POST', '/api/feeds', userId);
 
     const body = await req.json();
-    const { url, titleFilter, defaultReadStatus } = feedSchema.parse(body);
+    const { url, fallbackUrls: rawFallbackUrls, titleFilter, defaultReadStatus } = feedSchema.parse(body);
+    const fallbackUrls = normalizeFallbackUrls(url, rawFallbackUrls);
+    if (fallbackUrls.some((value) => !isHttpUrl(value))) {
+      return NextResponse.json(
+        { error: "备用地址格式无效：仅支持 http(s) URL" },
+        { status: 400 },
+      );
+    }
 
     logger.info('Feed subscription request received', { userId, url, hasTitleFilter: !!titleFilter });
 
@@ -57,9 +79,27 @@ export async function POST(req: NextRequest) {
 
     let feed;
     try {
-      logger.info('Attempting to parse RSS feed', { userId, url });
-      feed = await parser.parseURL(url);
-      logger.info('RSS feed parsed successfully', { userId, url, feedTitle: feed.title });
+      const candidates = [url, ...fallbackUrls];
+      const failures: string[] = [];
+      for (const candidate of candidates) {
+        try {
+          logger.info('Attempting to parse RSS feed', { userId, url: candidate });
+          const fetched = await fetchFeed(candidate);
+          if (fetched.status !== 200 || !fetched.xml) {
+            throw new Error("Feed request returned no body");
+          }
+          feed = await parser.parseString(fetched.xml);
+          logger.info('RSS feed parsed successfully', { userId, url: candidate, feedTitle: feed.title });
+          break;
+        } catch (candidateError) {
+          failures.push(
+            candidateError instanceof Error ? candidateError.message : String(candidateError),
+          );
+        }
+      }
+      if (!feed) {
+        throw new Error(failures.join("; "));
+      }
     } catch (parseError) {
       logger.logApiRequestError('POST', '/api/feeds', parseError as Error, userId, Date.now() - startTime, { url, phase: 'rss_parse' });
 
@@ -122,6 +162,7 @@ export async function POST(req: NextRequest) {
     const newFeed = await prisma.feed.create({
       data: {
         url,
+        fallbackUrls,
         title: feed.title || url,
         tags: [],
         titleFilter: titleFilter || null,

@@ -3,23 +3,36 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { syncFeed } from "@/lib/sync/sync-feed";
+import { MAX_FALLBACK_URLS, normalizeFallbackUrls } from "@/lib/feed-urls";
 import { z } from "zod";
 
+const httpUrl = z
+  .string()
+  .url()
+  .refine((value) => /^https?:\/\//i.test(value), {
+    message: "Only http(s) URLs are supported"
+  });
+
 const updateFeedSchema = z.object({
-  url: z
-    .string()
-    .url()
-    .refine((value) => /^https?:\/\//i.test(value), {
-      message: "Only http(s) URLs are supported"
-    })
-    .optional(),
+  url: httpUrl.optional(),
+  fallbackUrls: z.array(z.string().max(2048)).max(MAX_FALLBACK_URLS + 20).optional(),
   tags: z.array(z.string().min(1).max(50)).optional(),
   defaultReadStatus: z.boolean().optional(),
   titleFilter: z.string().nullable().optional()
 });
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 interface FeedUpdateData {
   url?: string;
+  fallbackUrls?: string[];
   tags?: string[];
   defaultReadStatus?: boolean;
   titleFilter?: string | null;
@@ -65,9 +78,23 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const { url, tags, defaultReadStatus, titleFilter } = updateFeedSchema.parse(body);
+    const { url, fallbackUrls: rawFallbackUrls, tags, defaultReadStatus, titleFilter } = updateFeedSchema.parse(body);
 
     const urlChanged = url !== undefined && url !== existingFeed.url;
+    const effectiveUrl = url ?? existingFeed.url;
+    const fallbackUrls = rawFallbackUrls !== undefined
+      ? normalizeFallbackUrls(effectiveUrl, rawFallbackUrls)
+      : undefined;
+    if (fallbackUrls?.some((value) => !isHttpUrl(value))) {
+      return NextResponse.json(
+        { error: "备用地址格式无效：仅支持 http(s) URL" },
+        { status: 400 },
+      );
+    }
+    const fallbackChanged =
+      fallbackUrls !== undefined &&
+      (fallbackUrls.length !== existingFeed.fallbackUrls.length ||
+        fallbackUrls.some((value, index) => value !== existingFeed.fallbackUrls[index]));
 
     const updateData: FeedUpdateData = {};
     if (urlChanged) {
@@ -80,6 +107,17 @@ export async function PATCH(
       updateData.consecutiveFailures = 0;
       updateData.lastError = null;
       updateData.nextFetchAt = new Date();
+    }
+    if (fallbackUrls !== undefined) {
+      updateData.fallbackUrls = fallbackUrls;
+      if (fallbackChanged && !urlChanged) {
+        // A new fallback list changes the candidate set; clear old failure
+        // state so the retry runs now. The primary's validators stay valid
+        // because the primary address itself did not change.
+        updateData.consecutiveFailures = 0;
+        updateData.lastError = null;
+        updateData.nextFetchAt = new Date();
+      }
     }
     if (tags !== undefined) {
       updateData.tags = tags;
@@ -121,7 +159,7 @@ export async function PATCH(
       });
     }
 
-    if (urlChanged) {
+    if (urlChanged || fallbackChanged) {
       // A failed fetch must not undo the address change: it is stored, and the
       // worker retries it under backoff if this attempt fails.
       try {

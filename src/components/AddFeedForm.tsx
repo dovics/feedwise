@@ -4,18 +4,22 @@ import { useTranslations } from "next-intl";
 
 interface AddFeedFormProps {
   newFeedUrl: string;
+  fallbackUrls?: string;
   loading: boolean;
   error: string;
   onAddFeed: (e: React.FormEvent) => void;
   onUrlChange: (url: string) => void;
+  onFallbackUrlsChange?: (urls: string) => void;
 }
 
 export function AddFeedForm({
   newFeedUrl,
+  fallbackUrls = "",
   loading,
   error,
   onAddFeed,
   onUrlChange,
+  onFallbackUrlsChange,
 }: AddFeedFormProps) {
   const tHome = useTranslations('home');
 
@@ -43,6 +47,24 @@ export function AddFeedForm({
           aria-invalid={error ? "true" : "false"}
           aria-describedby={error ? "feed-url-error" : undefined}
         />
+        {onFallbackUrlsChange && (
+          <div>
+            <label htmlFor="feed-fallback-urls" className="sr-only">
+              {tHome('addFeed.fallbackLabel')}
+            </label>
+            <textarea
+              id="feed-fallback-urls"
+              name="feed-fallback-urls"
+              rows={2}
+              placeholder={tHome('addFeed.fallbackPlaceholder')}
+              value={fallbackUrls}
+              onChange={(e) => onFallbackUrlsChange(e.target.value)}
+              className="w-full px-3 py-2 border border-theme rounded-md focus-ring bg-theme-surface text-theme-primary placeholder-theme-muted text-sm"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        )}
         <button
           type="submit"
           disabled={loading}

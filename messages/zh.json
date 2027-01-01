@@ -58,7 +58,9 @@
         "required": "请输入 RSS URL",
         "invalidUrl": "URL 必须以 http:// 或 https:// 开头",
         "networkError": "添加失败：网络错误，请稍后重试"
-      }
+      },
+      "fallbackLabel": "备用地址（可选，每行一个）",
+      "fallbackPlaceholder": "主地址失败时依次尝试，每行一个 URL"
     },
     "feeds": {
       "title": "您的订阅",
@@ -204,13 +206,17 @@
         "error": {
           "required": "请输入 RSS 订阅源地址",
           "invalidUrl": "URL 必须以 http:// 或 https:// 开头"
-        }
+        },
+        "fallbackUrlsLabel": "备用地址（可选，每行一个）",
+        "fallbackUrlsPlaceholder": "每行一个备用 RSS 地址",
+        "fallbackUrlsHelp": "主地址请求失败时按顺序尝试这些地址；全部失败才记为同步失败"
       },
       "edit": {
         "urlLabel": "订阅地址",
         "urlRequired": "请输入订阅地址",
         "savedSynced": "已更新并同步，新增 {count} 篇文章",
-        "savedSyncFailed": "地址已保存，但暂时无法抓取：{error}"
+        "savedSyncFailed": "地址已保存，但暂时无法抓取：{error}",
+        "fallbackUrlsLabel": "备用地址（每行一个）"
       }
     },
     "actions": {
