@@ -5,9 +5,20 @@ import { createPortal } from "react-dom";
 import { Feed } from "@/types/feed";
 import { useTranslations } from "next-intl";
 import { ChevronRight, Close, Refresh, Trash } from "@/components/icons";
+import {
+  FEED_FAILURE_ERROR_THRESHOLD,
+  formatHealthTime,
+  getFeedHealth,
+  parseErrorDetail,
+  type FeedHealthLevel,
+} from "@/lib/feed-health";
 
-/** Consecutive sync failures before a feed is flagged in the list. */
-export const FEED_FAILURE_WARNING_THRESHOLD = 3;
+/**
+ * Consecutive sync failures at which the indicator escalates from warning
+ * (yellow, 1–2 failures) to error (red, ≥3 failures). Any failure ≥1 already
+ * shows a visible indicator.
+ */
+export const FEED_FAILURE_WARNING_THRESHOLD = FEED_FAILURE_ERROR_THRESHOLD;
 
 /** How much of `lastError` the tooltip shows before truncating. */
 export const FEED_ERROR_PREVIEW_LENGTH = 200;
@@ -29,22 +40,17 @@ interface FeedListProps {
 interface ActiveFailure {
   feed: Feed;
   failures: number;
+  level: FeedHealthLevel;
   /** The row the tooltip belongs to; the single source of its geometry. */
   row: HTMLElement;
+  /** Pinned tooltips stay open on click and accept pointer interaction. */
+  pinned: boolean;
 }
 
 function truncateError(error: string): string {
   return error.length > FEED_ERROR_PREVIEW_LENGTH
     ? `${error.slice(0, FEED_ERROR_PREVIEW_LENGTH)}…`
     : error;
-}
-
-function formatNextRetry(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString();
 }
 
 /**
@@ -55,7 +61,7 @@ function formatNextRetry(value: string): string {
 function FeedFailureTooltip({ active }: { active: ActiveFailure }) {
   const tHome = useTranslations("home");
   const ref = useRef<HTMLDivElement>(null);
-  const { feed, failures, row } = active;
+  const { feed, failures, level, row, pinned } = active;
 
   // Position is written straight to the DOM instead of held in state: it
   // depends on the rendered height, so it can only be measured after paint,
@@ -97,12 +103,16 @@ function FeedFailureTooltip({ active }: { active: ActiveFailure }) {
   const errorText = feed.lastError
     ? truncateError(feed.lastError)
     : tHome("feeds.unknownError");
+  const detail = parseErrorDetail(feed.lastErrorDetail);
+  const accent = level === "error" ? "text-danger" : "text-warning";
+  const border = level === "error" ? "border-danger-border" : "border-warning-border";
 
   return createPortal(
     <div
       ref={ref}
       id={`feed-failure-${feed.id}`}
       role="tooltip"
+      data-feed-tooltip-pinned={pinned ? "true" : "false"}
       style={{
         position: "fixed",
         // First paint before the measurement above; immediately overwritten.
@@ -111,16 +121,41 @@ function FeedFailureTooltip({ active }: { active: ActiveFailure }) {
         width: TOOLTIP_WIDTH,
         maxWidth: "calc(100vw - 16px)",
       }}
-      className="pointer-events-none z-50 whitespace-pre-wrap break-words rounded-md border border-warning-border bg-theme-surface px-2 py-1.5 text-left text-xs font-normal text-theme-secondary shadow-theme"
+      className={`z-50 whitespace-pre-wrap break-words rounded-md border bg-theme-surface px-2 py-1.5 text-left text-xs font-normal text-theme-secondary shadow-theme ${border} ${
+        pinned ? "pointer-events-auto" : "pointer-events-none"
+      }`}
     >
-      <span className="block font-medium text-warning">
+      <span className={`block font-medium ${accent}`}>
         {tHome("feeds.failures", { count: failures })}
       </span>
       <span className="mt-0.5 block">{tHome("feeds.lastError", { error: errorText })}</span>
+      {feed.lastErrorAt && (
+        <span className="mt-0.5 block" data-feed-tooltip-last-failure>
+          {tHome("feeds.lastFailureAt", { time: formatHealthTime(feed.lastErrorAt) })}
+        </span>
+      )}
+      {feed.lastSuccessAt && (
+        <span className="mt-0.5 block" data-feed-tooltip-last-success>
+          {tHome("feeds.lastSuccessAt", { time: formatHealthTime(feed.lastSuccessAt) })}
+        </span>
+      )}
       {feed.nextFetchAt && (
         <span className="mt-0.5 block">
-          {tHome("feeds.nextRetry", { time: formatNextRetry(feed.nextFetchAt) })}
+          {tHome("feeds.nextRetry", { time: formatHealthTime(feed.nextFetchAt) })}
         </span>
+      )}
+      {pinned && detail.length > 0 && (
+        <ul className="mt-1 space-y-0.5 border-t border-theme-subtle pt-1">
+          {detail.map((entry, index) => (
+            <li key={`${entry.url}-${index}`} className="break-all text-theme-muted">
+              <span className="block text-theme-secondary">{entry.url}</span>
+              <span className={accent}>
+                {entry.status !== undefined ? `HTTP ${entry.status}: ` : ""}
+                {entry.error}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>,
     document.body,
@@ -139,11 +174,40 @@ export function FeedList({
   const tHome = useTranslations("home");
   const [active, setActive] = useState<ActiveFailure | null>(null);
 
-  const showFailure = useCallback((feed: Feed, failures: number, row: HTMLElement) => {
-    setActive({ feed, failures, row });
-  }, []);
+  const showFailure = useCallback(
+    (feed: Feed, row: HTMLElement, pinned: boolean) => {
+      const health = getFeedHealth(feed);
+      setActive({
+        feed,
+        failures: health.failures,
+        level: health.level,
+        row,
+        pinned,
+      });
+    },
+    [],
+  );
 
   const hideFailure = useCallback(() => setActive(null), []);
+
+  const togglePinned = useCallback(
+    (feed: Feed, row: HTMLElement) => {
+      setActive((current) => {
+        if (current && current.feed.id === feed.id && current.pinned) {
+          return null;
+        }
+        const health = getFeedHealth(feed);
+        return {
+          feed,
+          failures: health.failures,
+          level: health.level,
+          row,
+          pinned: true,
+        };
+      });
+    },
+    [],
+  );
 
   const isShowing = active !== null;
   useEffect(() => {
@@ -159,26 +223,22 @@ export function FeedList({
   return (
     <div className="space-y-1" role="list" aria-label="Feeds">
       {feeds.map((feed) => {
-        const failures = feed.consecutiveFailures ?? 0;
-        const failing = failures >= FEED_FAILURE_WARNING_THRESHOLD;
+        const health = getFeedHealth(feed);
+        const failures = health.failures;
+        const failing = health.failing;
         const tooltipId = `feed-failure-${feed.id}`;
         const unread = feed.unreadCount ?? 0;
         const baseLabel = `View items from ${feed.title}`;
-        const described = failing && active?.feed.id === feed.id;
+        const described =
+          failing && active?.feed.id === feed.id ? tooltipId : undefined;
+        const accent =
+          health.level === "error" ? "text-danger" : "text-warning";
 
         return (
           <div key={feed.id} className="space-y-1" role="listitem">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 onClick={() => onFeedClick(feed.id)}
-                onMouseEnter={(event) => {
-                  if (failing) showFailure(feed, failures, event.currentTarget);
-                }}
-                onMouseLeave={hideFailure}
-                onFocus={(event) => {
-                  if (failing) showFailure(feed, failures, event.currentTarget);
-                }}
-                onBlur={hideFailure}
                 className={`control flex-1 min-w-0 flex items-center text-left px-3 rounded-md transition-colors text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
                   selectedFeedId === feed.id
                     ? "bg-[var(--theme-selection)] text-accent font-medium"
@@ -192,7 +252,6 @@ export function FeedList({
                       ? `${baseLabel}, ${tHome("feeds.failing")}`
                       : baseLabel
                 }
-                aria-describedby={described ? tooltipId : undefined}
               >
                 <span
                   data-feed-marker
@@ -207,23 +266,6 @@ export function FeedList({
                 >
                   {feed.title}
                 </span>
-                {failing && (
-                  <svg
-                    data-feed-failure-icon
-                    aria-hidden="true"
-                    className="ml-1 shrink-0 h-3.5 w-3.5 text-warning"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-                    />
-                  </svg>
-                )}
                 {unread > 0 && (
                   <span
                     data-feed-unread
@@ -237,6 +279,66 @@ export function FeedList({
                 )}
               </button>
               <div className="flex items-center gap-0.5 flex-shrink-0">
+                {failing && (
+                  <button
+                    type="button"
+                    data-feed-failure-icon
+                    data-feed-failure-level={health.level}
+                    aria-label={tHome("feeds.failureDetails", {
+                      title: feed.title,
+                      count: failures,
+                    })}
+                    aria-describedby={described}
+                    aria-expanded={
+                      active?.feed.id === feed.id ? "true" : "false"
+                    }
+                    aria-controls={tooltipId}
+                    onClick={(event) =>
+                      togglePinned(feed, event.currentTarget)
+                    }
+                    onMouseEnter={(event) =>
+                      showFailure(feed, event.currentTarget, false)
+                    }
+                    onMouseLeave={() => {
+                      // Keep a click-pinned tooltip open until dismissed.
+                      setActive((current) =>
+                        current?.pinned ? current : null,
+                      );
+                    }}
+                    onFocus={(event) =>
+                      showFailure(feed, event.currentTarget, false)
+                    }
+                    onBlur={() => {
+                      setActive((current) =>
+                        current?.pinned ? current : null,
+                      );
+                    }}
+                    className={`control-sm inline-flex items-center justify-center rounded text-xs transition-colors hover:bg-theme-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 flex-shrink-0 ${accent}`}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 9v2m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+                      />
+                    </svg>
+                    {health.level === "error" && (
+                      <span
+                        data-feed-failure-count
+                        className="ml-0.5 text-xs tabular-nums"
+                      >
+                        {failures}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   onClick={() => onRefreshFeed(feed.id)}
                   disabled={refreshing === feed.id}
@@ -271,6 +373,23 @@ export function FeedList({
                 </button>
               </div>
             </div>
+
+            {failing && (feed.lastErrorAt || feed.lastSuccessAt) && (
+              <div
+                data-feed-health-meta
+                className={`px-3 text-xs leading-normal ${accent}`}
+              >
+                {feed.lastErrorAt &&
+                  tHome("feeds.lastFailureAt", {
+                    time: formatHealthTime(feed.lastErrorAt),
+                  })}
+                {feed.lastErrorAt && feed.lastSuccessAt && " · "}
+                {feed.lastSuccessAt &&
+                  tHome("feeds.lastSuccessAt", {
+                    time: formatHealthTime(feed.lastSuccessAt),
+                  })}
+              </div>
+            )}
 
             {feed.tags && feed.tags.length > 0 && (
               <div className="flex flex-wrap gap-1 px-1" aria-label={`Tags for ${feed.title}`}>

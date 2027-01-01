@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@/generated/prisma/client";
+import { Prisma as PrismaNamespace } from "@/generated/prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +42,8 @@ interface FeedUpdateData {
   lastModified?: string | null;
   consecutiveFailures?: number;
   lastError?: string | null;
+  lastErrorDetail?: Prisma.InputJsonValue | typeof PrismaNamespace.DbNull;
+  lastSuccessUrl?: string | null;
   nextFetchAt?: Date;
 }
 
@@ -106,6 +110,8 @@ export async function PATCH(
       updateData.lastModified = null;
       updateData.consecutiveFailures = 0;
       updateData.lastError = null;
+      updateData.lastErrorDetail = PrismaNamespace.DbNull;
+      updateData.lastSuccessUrl = null;
       updateData.nextFetchAt = new Date();
     }
     if (fallbackUrls !== undefined) {
@@ -116,6 +122,7 @@ export async function PATCH(
         // because the primary address itself did not change.
         updateData.consecutiveFailures = 0;
         updateData.lastError = null;
+        updateData.lastErrorDetail = PrismaNamespace.DbNull;
         updateData.nextFetchAt = new Date();
       }
     }

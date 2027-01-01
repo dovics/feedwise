@@ -11,6 +11,10 @@ import {
   type WorkerStatusData,
 } from "@/components/WorkerStatusCard";
 import { PasswordInput } from "@/components/PasswordInput";
+import {
+  formatHealthTime,
+  getFeedHealth,
+} from "@/lib/feed-health";
 
 /** How often the admin page refreshes the worker status, in milliseconds. */
 const WORKER_POLL_INTERVAL_MS = 30_000;
@@ -26,12 +30,21 @@ interface SystemConfig {
 interface AdminFeedRow {
   id: string;
   url: string;
+  fallbackUrls?: string[];
   title: string | null;
   itemCount: number;
   userEmail: string;
   userName: string | null;
   createdAt: string;
   updatedAt: string;
+  consecutiveFailures?: number;
+  lastError?: string | null;
+  lastErrorAt?: string | null;
+  lastAttemptAt?: string | null;
+  lastFetchedAt?: string | null;
+  lastSuccessAt?: string | null;
+  lastSuccessUrl?: string | null;
+  nextFetchAt?: string | null;
 }
 
 /** Row shape returned by GET /api/admin/users. */
@@ -44,6 +57,105 @@ interface AdminUserRow {
   _count: {
     feeds: number;
   };
+}
+
+const ADMIN_HEALTH_BADGE: Record<string, string> = {
+  ok: "bg-success-fill text-on-success",
+  warning: "bg-warning-bg text-warning border border-warning-border",
+  error: "bg-danger-fill text-on-danger",
+  never: "bg-theme-hover text-theme-secondary",
+};
+
+/**
+ * Subscription health list for the admin panel: title, URL, owner, health
+ * status, failure count, last success/failure time, latest error, next retry.
+ */
+function AdminFeedHealthList({ feeds }: { feeds: AdminFeedRow[] }) {
+  const tAdmin = useTranslations("admin");
+  const t = useTranslations("admin.feedHealth");
+
+  return (
+    <div className="mb-6 bg-theme-surface rounded-lg shadow-sm border border-theme">
+      <div className="px-6 py-4 border-b border-theme">
+        <h3 className="text-lg font-semibold text-theme-primary">
+          {t("title")}
+        </h3>
+        <p className="text-sm text-theme-secondary mt-0.5">
+          {t("subtitle", { count: feeds.length })}
+        </p>
+      </div>
+      {feeds.length === 0 ? (
+        <div className="px-6 py-4 text-sm text-theme-muted">{tAdmin("worker.none")}</div>
+      ) : (
+        <ul className="divide-y divide-theme-subtle">
+          {feeds.map((feed) => {
+            const health = getFeedHealth(feed);
+            const badge =
+              health.level === "ok"
+                ? t("badgeOk")
+                : health.level === "warning" || health.level === "error"
+                  ? t("badgeWarning", { count: health.failures })
+                  : t("badgeNever");
+            return (
+              <li key={feed.id} data-admin-feed-health={health.level} className="px-6 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-theme-primary truncate">
+                    {feed.title || feed.url}
+                  </span>
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${ADMIN_HEALTH_BADGE[health.level]}`}
+                  >
+                    {badge}
+                  </span>
+                  <span className="ml-auto shrink-0 text-xs text-theme-muted">
+                    {feed.userName || feed.userEmail}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-theme-secondary break-all">
+                  {feed.url}
+                </p>
+                <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-theme-muted">
+                  <div className="flex gap-1">
+                    <dt>{t("lastSuccess")}</dt>
+                    <dd>
+                      {feed.lastSuccessAt
+                        ? formatHealthTime(feed.lastSuccessAt)
+                        : t("never")}
+                    </dd>
+                  </div>
+                  <div className="flex gap-1">
+                    <dt>{t("lastFailure")}</dt>
+                    <dd>
+                      {feed.lastErrorAt
+                        ? formatHealthTime(feed.lastErrorAt)
+                        : t("never")}
+                    </dd>
+                  </div>
+                  <div className="flex gap-1">
+                    <dt>{t("nextRetry")}</dt>
+                    <dd>
+                      {feed.nextFetchAt
+                        ? formatHealthTime(feed.nextFetchAt)
+                        : t("never")}
+                    </dd>
+                  </div>
+                  <div className="flex gap-1">
+                    <dt>{t("items")}</dt>
+                    <dd>{feed.itemCount}</dd>
+                  </div>
+                </dl>
+                {feed.lastError && (
+                  <p className="mt-1 text-xs text-danger break-words">
+                    {t("lastError", { error: feed.lastError })}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function AdminPanel() {
@@ -438,6 +550,8 @@ export default function AdminPanel() {
             />
           </div>
         )}
+
+        <AdminFeedHealthList feeds={feeds} />
 
         {loading ? (
           <div className="flex justify-center py-12">

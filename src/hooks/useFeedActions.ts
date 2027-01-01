@@ -162,19 +162,35 @@ export function useFeedActions({
       });
 
       if (res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          results?: Array<{
+            feedId: string;
+            title?: string | null;
+            ok: boolean;
+          }>;
+        } | null;
+        const failed = (data?.results ?? []).filter((result) => !result.ok);
+        if (failed.length > 0) {
+          updateState({
+            error: tHome("feeds.refreshAllFailed", {
+              feeds: failed.map((result) => result.title || result.feedId).join(", "),
+            }),
+          });
+          setTimeout(() => updateState({ error: "" }), 5000);
+        }
         await fetchItems(state.selectedFeedId, state.selectedTag, state.readStatusFilter, 1, false);
       } else {
-        updateState({ error: "刷新订阅源失败" });
+        updateState({ error: tHome("feeds.refreshAllFailed", { feeds: tHome("errors.unknown") }) });
         setTimeout(() => updateState({ error: "" }), 5000);
       }
     } catch (error) {
       console.error("Failed to refresh all feeds:", error);
-      updateState({ error: "刷新订阅源失败" });
+      updateState({ error: tHome("feeds.refreshAllFailed", { feeds: tHome("errors.network") }) });
       setTimeout(() => updateState({ error: "" }), 5000);
     } finally {
       updateState({ refreshingAll: false });
     }
-  }, [fetchItems, state.selectedFeedId, state.selectedTag, state.readStatusFilter, updateState]);
+  }, [fetchItems, state.selectedFeedId, state.selectedTag, state.readStatusFilter, updateState, tHome]);
 
   const markAllAsRead = useCallback(async () => {
     updateState({ markingAllRead: true });

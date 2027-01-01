@@ -76,7 +76,11 @@
       "lastError": "最近错误：{error}",
       "nextRetry": "下次重试：{time}",
       "bookmarks": "收藏",
-      "unreadCount": "{count} 篇未读"
+      "unreadCount": "{count} 篇未读",
+      "lastFailureAt": "上次失败：{time}",
+      "lastSuccessAt": "上次成功：{time}",
+      "failureDetails": "{title} 的失败详情（已连续失败 {count} 次）",
+      "refreshAllFailed": "部分订阅源刷新失败：{feeds}"
     },
     "tags": {
       "title": "标签过滤",
@@ -217,6 +221,37 @@
         "savedSynced": "已更新并同步，新增 {count} 篇文章",
         "savedSyncFailed": "地址已保存，但暂时无法抓取：{error}",
         "fallbackUrlsLabel": "备用地址（每行一个）"
+      },
+      "health": {
+        "badgeOk": "正常",
+        "badgeWarning": "连续失败 {count} 次",
+        "badgeNever": "从未抓取成功",
+        "badgeWaiting": "等待首次抓取",
+        "nextRetry": "下次重试：{time}",
+        "nextFetch": "下次抓取：{time}",
+        "lastSuccess": "上次成功：{time}",
+        "lastAttempt": "上次尝试：{time}",
+        "lastFailure": "上次失败：{time}",
+        "never": "从未",
+        "lastSuccessUrlPrimary": "上次成功使用主地址",
+        "lastSuccessUrlFallback": "上次成功使用第 {index} 条备用地址",
+        "lastSuccessUrlOther": "上次成功使用 {url}",
+        "fallbacksLabel": "备用地址（{count} 条）：",
+        "noFallbacks": "未配置备用地址",
+        "lastError": "最近错误：{error}",
+        "expandError": "查看详情",
+        "collapseError": "收起详情",
+        "errorDetailTitle": "逐地址明细",
+        "check": "检查",
+        "checking": "检查中...",
+        "checkTitle": "检查结果（不写入数据库）",
+        "closeCheck": "关闭检查结果",
+        "checkSuccess": "成功",
+        "checkFailed": "失败",
+        "checkStatus": "HTTP {status}",
+        "checkDuration": "耗时 {duration}",
+        "checkItems": "{count} 条",
+        "checkNetworkError": "检查失败：{error}"
       }
     },
     "actions": {
@@ -269,7 +304,28 @@
       "aiUsagePeriod": "周期",
       "aiUsageCalls": "调用",
       "aiUsageInput": "输入 token",
-      "aiUsageOutput": "输出 token"
+      "aiUsageOutput": "输出 token",
+      "usingPrimary": "上次成功：主地址",
+      "usingFallback": "上次成功：第 {index} 条备用地址",
+      "failureCount": "连续失败 {count} 次",
+      "lastFetchedAt": "上次抓取：",
+      "lastAttemptAt": "上次尝试：",
+      "lastErrorAt": "上次失败：",
+      "nextFetchAt": "下次重试：",
+      "fallbackCount": "备用地址 {count} 条"
+    },
+    "feedHealth": {
+      "title": "订阅健康状态",
+      "subtitle": "共 {count} 个订阅源",
+      "badgeOk": "正常",
+      "badgeWarning": "连续失败 {count} 次",
+      "badgeNever": "从未抓取成功",
+      "lastSuccess": "上次成功：",
+      "lastFailure": "上次失败：",
+      "nextRetry": "下次重试：",
+      "items": "文章数：",
+      "lastError": "最近错误：{error}",
+      "never": "从未"
     }
   },
   "reader": {

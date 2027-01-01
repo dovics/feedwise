@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { UserMenu } from "@/components/UserMenu";
+import { FeedHealthPanel } from "@/components/FeedHealthPanel";
 import { parseFallbackUrlsText } from "@/lib/feed-urls";
+import type { FeedHealthFields } from "@/types/feed";
 import {
   Check,
   Close,
@@ -28,11 +30,10 @@ type ImportDetails =
       skipped: number;
     };
 
-interface Feed {
+interface Feed extends FeedHealthFields {
   id: string;
   title: string;
   url: string;
-  fallbackUrls?: string[];
   tags: string[];
   defaultReadStatus: boolean;
   titleFilter?: string | null;
@@ -1333,6 +1334,9 @@ export default function SettingsPage() {
                                   {new Date(feed.createdAt).toLocaleDateString('zh-CN')}
                                 </span>
                               </div>
+                            )}
+                            {editingFeedId !== feed.id && (
+                              <FeedHealthPanel feed={{ ...feed, url: feed.url }} />
                             )}
                           </div>
 

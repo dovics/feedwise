@@ -35,12 +35,21 @@ export async function GET() {
     const feedsWithCounts = feeds.map(feed => ({
       id: feed.id,
       url: feed.url,
+      fallbackUrls: feed.fallbackUrls,
       title: feed.title,
       itemCount: feed._count.items,
       userEmail: feed.user.email,
       userName: feed.user.name,
       createdAt: feed.createdAt,
-      updatedAt: feed.updatedAt
+      updatedAt: feed.updatedAt,
+      consecutiveFailures: feed.consecutiveFailures,
+      lastError: feed.lastError,
+      lastErrorAt: feed.lastErrorAt,
+      lastAttemptAt: feed.lastAttemptAt,
+      lastFetchedAt: feed.lastFetchedAt,
+      lastSuccessAt: feed.lastSuccessAt,
+      lastSuccessUrl: feed.lastSuccessUrl,
+      nextFetchAt: feed.nextFetchAt,
     }));
 
     return NextResponse.json({ feeds: feedsWithCounts });

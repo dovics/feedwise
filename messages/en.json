@@ -76,7 +76,11 @@
       "lastError": "Last error: {error}",
       "nextRetry": "Next retry: {time}",
       "bookmarks": "Saved",
-      "unreadCount": "{count} unread"
+      "unreadCount": "{count} unread",
+      "lastFailureAt": "Last failure: {time}",
+      "lastSuccessAt": "Last success: {time}",
+      "failureDetails": "Failure details for {title} ({count} in a row)",
+      "refreshAllFailed": "Some feeds failed to refresh: {feeds}"
     },
     "tags": {
       "title": "Filter by Tags",
@@ -217,6 +221,37 @@
         "savedSynced": "Updated and synced, {count} new items",
         "savedSyncFailed": "URL saved, but fetching failed: {error}",
         "fallbackUrlsLabel": "Fallback URLs (one per line)"
+      },
+      "health": {
+        "badgeOk": "Healthy",
+        "badgeWarning": "Failed {count} times in a row",
+        "badgeNever": "Never fetched successfully",
+        "badgeWaiting": "Waiting for first fetch",
+        "nextRetry": "Next retry: {time}",
+        "nextFetch": "Next fetch: {time}",
+        "lastSuccess": "Last success: {time}",
+        "lastAttempt": "Last attempt: {time}",
+        "lastFailure": "Last failure: {time}",
+        "never": "Never",
+        "lastSuccessUrlPrimary": "Last success used the primary address",
+        "lastSuccessUrlFallback": "Last success used fallback #{index}",
+        "lastSuccessUrlOther": "Last success used {url}",
+        "fallbacksLabel": "Fallback addresses ({count}):",
+        "noFallbacks": "No fallback addresses configured",
+        "lastError": "Last error: {error}",
+        "expandError": "Show details",
+        "collapseError": "Hide details",
+        "errorDetailTitle": "Per-address details",
+        "check": "Check",
+        "checking": "Checking...",
+        "checkTitle": "Check result (not saved)",
+        "closeCheck": "Close check result",
+        "checkSuccess": "OK",
+        "checkFailed": "Failed",
+        "checkStatus": "HTTP {status}",
+        "checkDuration": "{duration}",
+        "checkItems": "{count} items",
+        "checkNetworkError": "Check failed: {error}"
       }
     },
     "actions": {
@@ -269,7 +304,28 @@
       "aiUsagePeriod": "Period",
       "aiUsageCalls": "Calls",
       "aiUsageInput": "Input tokens",
-      "aiUsageOutput": "Output tokens"
+      "aiUsageOutput": "Output tokens",
+      "usingPrimary": "Last success: primary",
+      "usingFallback": "Last success: fallback #{index}",
+      "failureCount": "Failed {count} times",
+      "lastFetchedAt": "Last fetched:",
+      "lastAttemptAt": "Last attempt:",
+      "lastErrorAt": "Last failure:",
+      "nextFetchAt": "Next retry:",
+      "fallbackCount": "{count} fallback(s)"
+    },
+    "feedHealth": {
+      "title": "Subscription health",
+      "subtitle": "{count} subscriptions",
+      "badgeOk": "Healthy",
+      "badgeWarning": "Failed {count} times in a row",
+      "badgeNever": "Never fetched successfully",
+      "lastSuccess": "Last success:",
+      "lastFailure": "Last failure:",
+      "nextRetry": "Next retry:",
+      "items": "Items:",
+      "lastError": "Last error: {error}",
+      "never": "Never"
     }
   },
   "reader": {
